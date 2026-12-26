@@ -103,6 +103,7 @@ import com.android.launcher3.allapps.BaseAllAppsAdapter.AdapterItem;
 import com.android.launcher3.allapps.search.AllAppsSearchUiDelegate;
 import com.android.launcher3.allapps.search.SearchAdapterProvider;
 import com.android.launcher3.config.FeatureFlags;
+import com.android.launcher3.graphics.AxGlassSurfaceDrawable;
 import com.android.launcher3.keyboard.FocusedItemDecorator;
 import com.android.launcher3.keyboard.ViewGroupFocusHelper;
 import com.android.launcher3.model.StringCache;
@@ -491,6 +492,17 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
 
     public View getSearchView() {
         return mSearchContainer;
+    }
+
+    /**
+     * Restores the original search bar background, unless the search bar already uses the glass
+     * surface. Called on every header scroll, so it must not overwrite the glass style.
+     */
+    private void restoreSearchViewBackground() {
+        View searchView = getSearchView();
+        if (!AxGlassSurfaceDrawable.isGlassSurface(searchView)) {
+            searchView.setBackgroundResource(R.drawable.bg_all_apps_searchbox);
+        }
     }
 
     /** Invoke when the current search session is finished. */
@@ -990,7 +1002,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
             mTabsProtectionAlpha = tabsAlpha;
             invalidateHeader();
         }
-        getSearchView().setBackgroundResource(R.drawable.bg_all_apps_searchbox);
+        restoreSearchViewBackground();
         if (mSearchUiManager.getEditText() == null) {
             return;
         }
@@ -1168,7 +1180,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
             }
             mSearchContainer.setLayoutParams(lp);
         }
-        getSearchView().setBackgroundResource(R.drawable.bg_all_apps_searchbox);
+        restoreSearchViewBackground();
         mSearchContainer.setElevation(atBottom ? mBottomSearchElevationPx : 0f);
         mSearchContainer.setFocusedByDefault(!atBottom);
         if (atBottom && mSearchUiManager != null) {

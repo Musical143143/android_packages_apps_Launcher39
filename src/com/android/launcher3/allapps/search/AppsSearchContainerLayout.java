@@ -42,6 +42,7 @@ import com.android.launcher3.allapps.AllAppsStore;
 import com.android.launcher3.allapps.BaseAllAppsAdapter.AdapterItem;
 import com.android.launcher3.allapps.PrivateProfileManager;
 import com.android.launcher3.allapps.SearchUiManager;
+import com.android.launcher3.graphics.AxGlassSurfaceDrawable;
 import com.android.launcher3.search.SearchCallback;
 import com.android.launcher3.util.ApiWrapper;
 import com.android.launcher3.views.ActivityContext;
@@ -141,6 +142,7 @@ public class AppsSearchContainerLayout extends ExtendedEditText
     @Override
     public void initializeSearch(ActivityAllAppsContainerView<?> appsView) {
         mAppsView = appsView;
+        applyGlassBackground();
         mSearchBarController.initialize(
                 new DefaultAppSearchAlgorithm(getContext(), true),
                 this, mLauncher, this);
@@ -220,6 +222,17 @@ public class AppsSearchContainerLayout extends ExtendedEditText
     @Override
     public ExtendedEditText getEditText() {
         return this;
+    }
+
+    /**
+     * Gives the search bar the frosted glass surface. It keeps the original theme-driven fill as
+     * the solid fallback, so it looks the same whenever backdrop blur is unavailable.
+     */
+    private void applyGlassBackground() {
+        float radius = getResources().getDimension(R.dimen.rounded_button_radius);
+        int fallback = AxGlassSurfaceDrawable.resolveThemeColorRes(this,
+                R.attr.allappsHeaderProtectionColor);
+        AxGlassSurfaceDrawable.apply(this, AxGlassSurfaceDrawable.uniformRadii(radius), fallback);
     }
 
     private void privateSpaceQuery() {

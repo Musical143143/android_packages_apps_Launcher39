@@ -21,6 +21,7 @@ import static com.android.launcher3.allapps.BaseAllAppsAdapter.VIEW_TYPE_SEARCH_
 
 import android.content.ActivityNotFoundException;
 import android.content.res.ColorStateList;
+import android.content.res.Resources;
 import android.content.pm.LauncherApps;
 import android.content.pm.ShortcutInfo;
 import android.text.TextUtils;
@@ -39,6 +40,7 @@ import com.android.launcher3.Utilities;
 import com.android.launcher3.allapps.ActivityAllAppsContainerView;
 import com.android.launcher3.allapps.AllAppsGridAdapter;
 import com.android.launcher3.allapps.BaseAllAppsAdapter.AdapterItem;
+import com.android.launcher3.graphics.AxGlassSurfaceDrawable;
 import com.android.launcher3.views.ActivityContext;
 
 import java.util.List;
@@ -120,6 +122,10 @@ public final class AxUniversalSearchAdapter {
     private static void bindSearchAction(View view, AdapterItem item, ActivityContext launcher) {
         bindIcon(view, item);
         bindGroupBackground(view, item);
+        if (item.viewType == VIEW_TYPE_SEARCH_PILL) {
+            AxGlassSurfaceDrawable.applyCapsule(view,
+                    R.color.materialColorSurfaceContainerHigh);
+        }
         ((TextView) view.findViewById(R.id.search_action_title)).setText(item.searchActionTitle);
         TextView subtitle = view.findViewById(R.id.search_action_subtitle);
         if (subtitle != null) {
@@ -165,15 +171,8 @@ public final class AxUniversalSearchAdapter {
         if (item.viewType == VIEW_TYPE_SEARCH_PILL || item.viewType == VIEW_TYPE_SEARCH_SECTION) {
             return;
         }
-        int background = switch (item.searchActionGroupPosition) {
-            case AdapterItem.SEARCH_GROUP_TOP -> R.drawable.universal_search_group_top_background;
-            case AdapterItem.SEARCH_GROUP_MIDDLE ->
-                    R.drawable.universal_search_group_middle_background;
-            case AdapterItem.SEARCH_GROUP_BOTTOM ->
-                    R.drawable.universal_search_group_bottom_background;
-            default -> R.drawable.universal_search_action_background;
-        };
-        view.setBackgroundResource(background);
+        applyGlassSurface(view, groupCornerRadii(view.getResources(),
+                item.searchActionGroupPosition));
         int groupMargin = view.getResources().getDimensionPixelSize(
                 R.dimen.universal_search_group_margin_vertical);
         int itemMargin = view.getResources().getDimensionPixelSize(
@@ -184,6 +183,27 @@ public final class AxUniversalSearchAdapter {
                 || item.searchActionGroupPosition == AdapterItem.SEARCH_GROUP_BOTTOM;
         setVerticalMargins(view, startsGroup ? groupMargin : itemMargin,
                 endsGroup ? groupMargin : 0);
+    }
+
+    /** Applies the frosted glass surface, falling back to the original solid fill. */
+    private static void applyGlassSurface(View view, float[] cornerRadii) {
+        AxGlassSurfaceDrawable.apply(view, cornerRadii,
+                R.color.materialColorSurfaceContainerHigh);
+    }
+
+    /** Corner radii (Path order) that match each position's original group background. */
+    private static float[] groupCornerRadii(Resources resources, int groupPosition) {
+        float card = resources.getDimension(R.dimen.universal_search_card_radius);
+        float inner = resources.getDimension(R.dimen.universal_search_card_inner_radius);
+        return switch (groupPosition) {
+            // Path order: top-left, top-right, bottom-right, bottom-left (x then y each).
+            case AdapterItem.SEARCH_GROUP_TOP -> new float[] {
+                    card, card, card, card, inner, inner, inner, inner};
+            case AdapterItem.SEARCH_GROUP_MIDDLE -> AxGlassSurfaceDrawable.uniformRadii(inner);
+            case AdapterItem.SEARCH_GROUP_BOTTOM -> new float[] {
+                    inner, inner, inner, inner, card, card, card, card};
+            default -> AxGlassSurfaceDrawable.uniformRadii(card);
+        };
     }
 
     private static void bindIcon(View view, AdapterItem item) {
