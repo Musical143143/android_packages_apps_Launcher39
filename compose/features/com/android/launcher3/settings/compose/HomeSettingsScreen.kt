@@ -82,6 +82,8 @@ internal fun HomeSettingsScreen(
                         HomeSettingsRoutes.ICONS -> IconSettingsScreen()
                         HomeSettingsRoutes.HOME -> HomeScreen(activity, navigator::navigateTo)
                         HomeSettingsRoutes.HOME_GRID -> HomeGridScreen()
+                        HomeSettingsRoutes.PAGE_TRANSITION -> PageTransitionScreen()
+                        HomeSettingsRoutes.DYNAMIC_ISLAND -> DynamicIslandScreen()
                         HomeSettingsRoutes.OVERVIEW -> OverviewScreen()
                         HomeSettingsRoutes.ALL_APPS ->
                             AllAppsDrawerScreen(navigator::navigateTo)

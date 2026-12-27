@@ -35,6 +35,8 @@ internal object HomeSettingsRoutes {
     const val PRIVACY = "privacy"
     const val BACKUP = "backup"
     const val ABOUT = "about"
+    const val PAGE_TRANSITION = "page_transition"
+    const val DYNAMIC_ISLAND = "dynamic_island"
 
     fun fromRootKey(rootKey: String?): String? = when (rootKey) {
         null -> ROOT
@@ -173,7 +175,9 @@ internal fun parentRoute(route: String?): String? = when (route) {
     HomeSettingsRoutes.ABOUT -> HomeSettingsRoutes.ROOT
     HomeSettingsRoutes.NOTIFICATIONS,
     HomeSettingsRoutes.ICONS -> HomeSettingsRoutes.GENERAL
-    HomeSettingsRoutes.HOME_GRID -> HomeSettingsRoutes.HOME
+    HomeSettingsRoutes.HOME_GRID,
+    HomeSettingsRoutes.PAGE_TRANSITION,
+    HomeSettingsRoutes.DYNAMIC_ISLAND -> HomeSettingsRoutes.HOME
     HomeSettingsRoutes.ALL_APPS_FOLDERS,
     HomeSettingsRoutes.ALL_APPS_SMART_DRAWER -> HomeSettingsRoutes.ALL_APPS
     else -> null
@@ -185,6 +189,8 @@ internal fun routeTitle(route: String): Int = when (route) {
     HomeSettingsRoutes.HOME -> R.string.home_screen
     HomeSettingsRoutes.ICONS -> R.string.icon_settings_title
     HomeSettingsRoutes.HOME_GRID -> R.string.home_grid_title
+    HomeSettingsRoutes.PAGE_TRANSITION -> R.string.ax_page_transition_title
+    HomeSettingsRoutes.DYNAMIC_ISLAND -> R.string.dynamic_island_settings_title
     HomeSettingsRoutes.OVERVIEW -> R.string.home_settings_overview_category
     HomeSettingsRoutes.ALL_APPS -> R.string.all_apps_drawer_settings_title
     HomeSettingsRoutes.ALL_APPS_FOLDERS -> R.string.all_apps_folders_title

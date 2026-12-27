@@ -114,6 +114,20 @@ internal fun HomeScreen(
                 titleRes = R.string.home_top_bar_shadow_title,
             )
         }
+        item {
+            CategoryPreference(
+                titleRes = R.string.ax_page_transition_title,
+                summaryRes = R.string.ax_page_transition_summary,
+                onClick = { onNavigate(HomeSettingsRoutes.PAGE_TRANSITION) },
+            )
+        }
+        item {
+            CategoryPreference(
+                titleRes = R.string.dynamic_island_settings_title,
+                summaryRes = R.string.dynamic_island_settings_summary,
+                onClick = { onNavigate(HomeSettingsRoutes.DYNAMIC_ISLAND) },
+            )
+        }
     }
     PreferenceGroup(title = stringResource(R.string.widget_button_text)) {
         item {
