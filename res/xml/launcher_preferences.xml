@@ -110,8 +110,7 @@
         <PreferenceScreen
             android:key="settings_screen_page_transition"
             android:title="@string/ax_page_transition_title"
-            android:summary="@string/ax_page_transition_summary"
-            launcher:isPreferenceVisible="false">
+            android:summary="@string/ax_page_transition_summary">
 
             <com.android.axion.preference.AxSwitchPreference
                 android:key="pref_workspace_page_transition_enabled"
@@ -131,8 +130,7 @@
         <PreferenceScreen
             android:key="settings_screen_dynamic_island"
             android:title="@string/dynamic_island_settings_title"
-            android:summary="@string/dynamic_island_settings_summary"
-            launcher:isPreferenceVisible="false">
+            android:summary="@string/dynamic_island_settings_summary">
 
             <com.android.axion.preference.AxSwitchPreference
                 android:key="pref_dynamic_island_enabled"
