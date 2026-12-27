@@ -15,6 +15,8 @@
  */
 package com.android.launcher3;
 
+import static com.android.launcher3.LauncherPrefsExt.WORKSPACE_PAGE_TRANSITION;
+import static com.android.launcher3.LauncherPrefsExt.WORKSPACE_PAGE_TRANSITION_ENABLED;
 import static com.android.launcher3.LauncherPrefsExt.WORKSPACE_WALLPAPER_SCROLLING;
 import static com.android.launcher3.util.SystemUiController.FLAG_DARK_NAV;
 import static com.android.launcher3.util.SystemUiController.FLAG_DARK_STATUS;
@@ -39,7 +41,9 @@ public final class AxWorkspaceStylePrefs extends AxPreferenceFeature {
     public static final DaggerSingletonObject<AxWorkspaceStylePrefs> INSTANCE =
             new DaggerSingletonObject<>(LauncherBaseAppComponent::getWorkspaceStylePrefs);
     private static final List<Item> WORKSPACE_STYLE_ITEMS = List.of(
-            WORKSPACE_WALLPAPER_SCROLLING);
+            WORKSPACE_WALLPAPER_SCROLLING,
+            WORKSPACE_PAGE_TRANSITION_ENABLED,
+            WORKSPACE_PAGE_TRANSITION);
 
     @Inject
     public AxWorkspaceStylePrefs() {
@@ -48,6 +52,18 @@ public final class AxWorkspaceStylePrefs extends AxPreferenceFeature {
 
     public boolean shouldScrollWallpaper(Context context) {
         return LauncherPrefs.get(context).get(WORKSPACE_WALLPAPER_SCROLLING);
+    }
+
+    /**
+     * Returns the page transition to use on the workspace. Falls back to {@link
+     * WorkspacePageTransition#DEFAULT} when the transition toggle is disabled.
+     */
+    public WorkspacePageTransition getPageTransition(Context context) {
+        LauncherPrefs prefs = LauncherPrefs.get(context);
+        if (!prefs.get(WORKSPACE_PAGE_TRANSITION_ENABLED)) {
+            return WorkspacePageTransition.DEFAULT;
+        }
+        return WorkspacePageTransition.fromKey(prefs.get(WORKSPACE_PAGE_TRANSITION));
     }
 
     public void applySystemBars(Launcher launcher) {

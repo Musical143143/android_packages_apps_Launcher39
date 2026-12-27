@@ -1824,6 +1824,9 @@ public class Launcher extends StatefulActivity<LauncherState>
             return;
         }
         mWorkspaceStylePrefs.applySystemBars(this);
+        if (mWorkspace != null) {
+            mWorkspace.setPageTransition(mWorkspaceStylePrefs.getPageTransition(this));
+        }
     }
 
     private void applyWorkspaceWidgetPrefs() {
