@@ -514,15 +514,11 @@ class DynamicIslandView @JvmOverloads constructor(
         val statusBarId = resources.getIdentifier("status_bar_height", "dimen", "android")
         val statusBar = if (statusBarId > 0) resources.getDimensionPixelSize(statusBarId) else dp(24)
         val lp = island.layoutParams as LayoutParams
-        if (cutout != null) {
-            lp.topMargin = cutout.top
-            compactMinWidth = cutout.width()
-            compactMinHeight = maxOf(cutout.height(), dp(28))
-        } else {
-            lp.topMargin = statusBar + dp(6)
-            compactMinWidth = 0
-            compactMinHeight = dp(28)
-        }
+        // Touches in the status bar row go to the status bar window, not to the launcher. Keep the
+        // pill below it so it can be tapped. The position sliders can still move it up to the camera.
+        lp.topMargin = statusBar + dp(6)
+        compactMinWidth = cutout?.width() ?: 0
+        compactMinHeight = dp(28)
         island.layoutParams = lp
         island.translationX = dp(DYNAMIC_ISLAND_OFFSET_X.get(context) - 200).toFloat()
         island.translationY = dp(DYNAMIC_ISLAND_OFFSET_Y.get(context) - 60).toFloat()
