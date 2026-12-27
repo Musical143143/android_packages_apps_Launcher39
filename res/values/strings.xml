@@ -624,6 +624,14 @@
     <string name="dock_search_glass_pill">Glass search pill</string>
     <string name="dock_search_bar_show_title">Show dock search bar</string>
     <string name="dock_search_bar_show_summary">Search pill above the dock. Opens universal search.</string>
+    <string name="dynamic_island_animation_title">Animation</string>
+    <string name="dynamic_island_animation_pop">Pop from centre</string>
+    <string name="dynamic_island_animation_slide">Slide down</string>
+    <string name="dynamic_island_animation_fade">Fade</string>
+    <string name="dynamic_island_speed_title">Animation speed</string>
+    <string name="dynamic_island_size_title">Size</string>
+    <string name="dynamic_island_reset_title">Reset position</string>
+    <string name="dynamic_island_reset_summary">Centre the pill at the top again</string>
     <string name="dynamic_island_settings_title">Dynamic Island</string>
     <string name="dynamic_island_settings_summary">Top pill over the camera, now playing, charging and alarms</string>
     <string name="dynamic_island_enable_title">Show Dynamic Island</string>

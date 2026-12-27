@@ -23,7 +23,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.android.axion.compose.preferences.ListPreference
 import com.android.axion.compose.preferences.PreferenceGroup
+import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherPrefsExt
+import com.android.launcher3.LauncherPrefsExt.DYNAMIC_ISLAND_ANIMATION
+import com.android.launcher3.LauncherPrefsExt.DYNAMIC_ISLAND_OFFSET_X
+import com.android.launcher3.LauncherPrefsExt.DYNAMIC_ISLAND_OFFSET_Y
+import com.android.launcher3.LauncherPrefsExt.DYNAMIC_ISLAND_SIZE
+import com.android.launcher3.LauncherPrefsExt.DYNAMIC_ISLAND_SPEED
 import com.android.launcher3.R
 
 @Composable
@@ -103,6 +109,43 @@ internal fun DynamicIslandScreen() {
             )
         }
         item {
+            DynamicIslandAnimationItem()
+        }
+        item {
+            IntSliderPreference(
+                item = DYNAMIC_ISLAND_SPEED,
+                titleRes = R.string.dynamic_island_speed_title,
+                min = 150,
+                max = 800,
+                defaultValue = 340,
+                interval = 10,
+                valueLabel = { "$it ms" },
+            )
+        }
+        item {
+            IntSliderPreference(
+                item = DYNAMIC_ISLAND_SIZE,
+                titleRes = R.string.dynamic_island_size_title,
+                min = 60,
+                max = 150,
+                defaultValue = 100,
+                interval = 5,
+                valueLabel = { "$it%" },
+            )
+        }
+        item {
+            CategoryPreference(
+                titleRes = R.string.dynamic_island_reset_title,
+                summaryRes = R.string.dynamic_island_reset_summary,
+                onClick = {
+                    LauncherPrefs.get(context).put(
+                        DYNAMIC_ISLAND_OFFSET_X to 200,
+                        DYNAMIC_ISLAND_OFFSET_Y to 60,
+                    )
+                },
+            )
+        }
+        item {
             IntSliderPreference(
                 item = LauncherPrefsExt.DYNAMIC_ISLAND_OFFSET_X,
                 titleRes = R.string.dynamic_island_offset_x_title,
@@ -123,4 +166,19 @@ internal fun DynamicIslandScreen() {
             )
         }
     }
+}
+
+@Composable
+private fun DynamicIslandAnimationItem() {
+    val preference = rememberLauncherPreference(DYNAMIC_ISLAND_ANIMATION)
+    ListPreference(
+        title = stringResource(R.string.dynamic_island_animation_title),
+        options = listOf(
+            "pop" to stringResource(R.string.dynamic_island_animation_pop),
+            "slide" to stringResource(R.string.dynamic_island_animation_slide),
+            "fade" to stringResource(R.string.dynamic_island_animation_fade),
+        ),
+        value = preference.value,
+        onValueChange = { preference.onChange(it) },
+    )
 }

@@ -106,6 +106,12 @@ object LauncherPrefsExt {
     /** Vertical offset slider value, 0..180. 60 is no offset; below 60 moves the pill up. */
     @JvmField val DYNAMIC_ISLAND_OFFSET_Y =
         backedUpItem("pref_dynamic_island_offset_dy", 60, EncryptionType.SECURE_SETTINGS)
+    @JvmField val DYNAMIC_ISLAND_ANIMATION =
+        backedUpItem("pref_dynamic_island_animation", "pop", EncryptionType.SECURE_SETTINGS)
+    @JvmField val DYNAMIC_ISLAND_SPEED =
+        backedUpItem("pref_dynamic_island_speed", 340, EncryptionType.SECURE_SETTINGS)
+    @JvmField val DYNAMIC_ISLAND_SIZE =
+        backedUpItem("pref_dynamic_island_size", 100, EncryptionType.SECURE_SETTINGS)
     @JvmField val WORKSPACE_PAGE_TRANSITION =
         backedUpItem("pref_workspace_page_transition", "default", EncryptionType.SECURE_SETTINGS)
     @JvmField val DISABLE_WALLPAPER_ZOOM =
@@ -465,6 +471,9 @@ object LauncherPrefsExt {
         DYNAMIC_ISLAND_ENABLED,
         DYNAMIC_ISLAND_OFFSET_X,
         DYNAMIC_ISLAND_OFFSET_Y,
+        DYNAMIC_ISLAND_ANIMATION,
+        DYNAMIC_ISLAND_SPEED,
+        DYNAMIC_ISLAND_SIZE,
         DISABLE_WALLPAPER_ZOOM,
         WORKSPACE_SHOW_TOP_SHADOW,
         WORKSPACE_SHOW_DOCK,

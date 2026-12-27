@@ -53,6 +53,8 @@ import android.transition.TransitionManager
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -63,7 +65,10 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory
 import com.android.launcher3.LauncherPrefChangeListener
 import com.android.launcher3.LauncherPrefs
+import com.android.launcher3.LauncherPrefsExt.DYNAMIC_ISLAND_ANIMATION
 import com.android.launcher3.LauncherPrefsExt.DYNAMIC_ISLAND_ENABLED
+import com.android.launcher3.LauncherPrefsExt.DYNAMIC_ISLAND_SIZE
+import com.android.launcher3.LauncherPrefsExt.DYNAMIC_ISLAND_SPEED
 import com.android.launcher3.LauncherPrefsExt.DYNAMIC_ISLAND_OFFSET_X
 import com.android.launcher3.LauncherPrefsExt.DYNAMIC_ISLAND_OFFSET_Y
 import com.android.launcher3.R
@@ -95,6 +100,9 @@ class DynamicIslandView @JvmOverloads constructor(
     private val handler = Handler(Looper.getMainLooper())
     private val pillBackground = GradientDrawable().apply { setColor(Color.BLACK) }
     private var cornerPx = 0f
+    private var animStyle = "pop"
+    private var speedMs = 340L
+    private var sizeScale = 1f
     private var glowAnimator: ValueAnimator? = null
 
     private val island = LinearLayout(context).apply {
@@ -465,14 +473,16 @@ class DynamicIslandView @JvmOverloads constructor(
         // Let the glow shadow draw outside this view's bounds.
         (parent as? ViewGroup)?.clipChildren = false
         LauncherPrefs.get(context).addListener(
-            prefListener, DYNAMIC_ISLAND_ENABLED, DYNAMIC_ISLAND_OFFSET_X, DYNAMIC_ISLAND_OFFSET_Y)
+            prefListener, DYNAMIC_ISLAND_ENABLED, DYNAMIC_ISLAND_OFFSET_X, DYNAMIC_ISLAND_OFFSET_Y,
+            DYNAMIC_ISLAND_ANIMATION, DYNAMIC_ISLAND_SPEED, DYNAMIC_ISLAND_SIZE)
         applyPrefs()
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         LauncherPrefs.get(context).removeListener(
-            prefListener, DYNAMIC_ISLAND_ENABLED, DYNAMIC_ISLAND_OFFSET_X, DYNAMIC_ISLAND_OFFSET_Y)
+            prefListener, DYNAMIC_ISLAND_ENABLED, DYNAMIC_ISLAND_OFFSET_X, DYNAMIC_ISLAND_OFFSET_Y,
+            DYNAMIC_ISLAND_ANIMATION, DYNAMIC_ISLAND_SPEED, DYNAMIC_ISLAND_SIZE)
         stopAll()
     }
 
@@ -546,10 +556,15 @@ class DynamicIslandView @JvmOverloads constructor(
             ?.firstOrNull { it.top <= dp(60) && it.height() > 0 }
         val statusBarId = resources.getIdentifier("status_bar_height", "dimen", "android")
         val statusBar = if (statusBarId > 0) resources.getDimensionPixelSize(statusBarId) else dp(24)
+        animStyle = DYNAMIC_ISLAND_ANIMATION.get(context)
+        speedMs = DYNAMIC_ISLAND_SPEED.get(context).toLong()
+        sizeScale = DYNAMIC_ISLAND_SIZE.get(context) / 100f
+        island.scaleX = sizeScale
+        island.scaleY = sizeScale
         val lp = island.layoutParams as LayoutParams
         // Touches in the status bar row go to the status bar window, not to the launcher. Keep the
         // pill below it so it can be tapped. The position sliders can still move it up to the camera.
-        lp.topMargin = statusBar + dp(6)
+        lp.topMargin = statusBar + dp(10)
         compactMinWidth = cutout?.width() ?: 0
         compactMinHeight = dp(28)
         island.layoutParams = lp
@@ -854,12 +869,11 @@ class DynamicIslandView @JvmOverloads constructor(
             return
         }
         if (visibility != VISIBLE) {
-            alpha = 0f
             visibility = VISIBLE
-            animate().alpha(1f).setDuration(200).start()
+            playEnter()
         }
         if (animated) {
-            TransitionManager.beginDelayedTransition(island, AutoTransition().setDuration(340))
+            TransitionManager.beginDelayedTransition(island, AutoTransition().setDuration(speedMs))
         }
 
         compactTitle.text = compactText(kind)
@@ -968,7 +982,50 @@ class DynamicIslandView @JvmOverloads constructor(
             return
         }
         glowAnimator?.cancel()
-        animate().alpha(0f).setDuration(200).withEndAction { visibility = GONE }.start()
+        playExit()
+    }
+
+    /** Pops out of the centre, slides down, or fades in, as chosen in settings. */
+    private fun playEnter() {
+        island.post {
+            island.pivotX = island.width / 2f
+            island.pivotY = 0f
+        }
+        when (animStyle) {
+            "fade" -> {
+                alpha = 0f
+                animate().alpha(1f).setDuration(speedMs).start()
+            }
+            "slide" -> {
+                alpha = 0f
+                translationY = -dp(40).toFloat()
+                animate().alpha(1f).translationY(0f).setDuration(speedMs)
+                    .setInterpolator(DecelerateInterpolator()).start()
+            }
+            else -> {
+                alpha = 0f
+                island.scaleX = sizeScale * 0.6f
+                island.scaleY = sizeScale * 0.6f
+                animate().alpha(1f).setDuration(speedMs).start()
+                island.animate().scaleX(sizeScale).scaleY(sizeScale).setDuration(speedMs)
+                    .setInterpolator(OvershootInterpolator(1.1f)).start()
+            }
+        }
+    }
+
+    private fun playExit() {
+        when (animStyle) {
+            "fade" -> animate().alpha(0f).setDuration(speedMs)
+                .withEndAction { visibility = GONE }.start()
+            "slide" -> animate().alpha(0f).translationY(-dp(40).toFloat()).setDuration(speedMs)
+                .withEndAction { visibility = GONE }.start()
+            else -> {
+                island.animate().scaleX(sizeScale * 0.6f).scaleY(sizeScale * 0.6f)
+                    .setDuration(speedMs).start()
+                animate().alpha(0f).setDuration(speedMs)
+                    .withEndAction { visibility = GONE }.start()
+            }
+        }
     }
 
     /** Morphs the corner radius between the full pill and the rounded card. */
@@ -976,7 +1033,7 @@ class DynamicIslandView @JvmOverloads constructor(
         val from = cornerPx
         val target = if (toExpanded) dp(EXPANDED_CORNER_DP).toFloat() else compactMinHeight / 2f
         ValueAnimator.ofFloat(from, target).apply {
-            duration = 340
+            duration = speedMs
             addUpdateListener {
                 cornerPx = it.animatedValue as Float
                 pillBackground.cornerRadius = cornerPx
