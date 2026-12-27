@@ -335,6 +335,13 @@ internal fun SearchScreen(activity: Activity) {
         item {
             DockSearchProviderPreference(resumeVersion)
         }
+        item {
+            BooleanPreference(
+                item = LauncherPrefsExt.HOTSEAT_SEARCH_BAR,
+                titleRes = R.string.dock_search_bar_show_title,
+                summaryRes = R.string.dock_search_bar_show_summary,
+            )
+        }
         if (canConfigureSearchWidget) {
             item {
                 ClickablePreference(
@@ -380,13 +387,13 @@ private fun DockSearchProviderPreference(resumeVersion: Int) {
     val context = LocalContext.current
     val enabledPreference = rememberLauncherPreference(LauncherPrefsExt.HOTSEAT_SEARCH_BAR)
     val providerPreference = rememberLauncherPreference(LauncherPrefsExt.HOTSEAT_SEARCH_PROVIDER)
-    val disabledLabel = stringResource(R.string.dock_search_bar_disabled)
+    val glassLabel = stringResource(R.string.dock_search_glass_pill)
     val availableProviders = remember(context, resumeVersion) {
         OseWidgetManager.getAvailableSearchWidgets(context)
             .sortedBy { searchProviderLabel(context, it).lowercase() }
     }
-    val options = remember(context, availableProviders, disabledLabel) {
-        listOf(OseWidgetManager.SEARCH_PROVIDER_NONE to disabledLabel) +
+    val options = remember(context, availableProviders, glassLabel) {
+        listOf(OseWidgetManager.SEARCH_PROVIDER_NONE to glassLabel) +
             availableProviders.map {
                 it.provider.flattenToString() to searchProviderLabel(context, it)
             }

@@ -615,6 +615,9 @@
     <string name="dynamic_island_recording">Recording</string>
     <string name="dynamic_island_phone_access_title">Phone and notification access</string>
     <string name="dynamic_island_phone_access_summary">Needed for calls, recording and live notifications</string>
+    <string name="dock_search_glass_pill">Glass search pill</string>
+    <string name="dock_search_bar_show_title">Show dock search bar</string>
+    <string name="dock_search_bar_show_summary">Search pill above the dock. Opens universal search.</string>
     <string name="dynamic_island_settings_title">Dynamic Island</string>
     <string name="dynamic_island_settings_summary">Top pill over the camera, now playing, charging and alarms</string>
     <string name="dynamic_island_enable_title">Show Dynamic Island</string>
