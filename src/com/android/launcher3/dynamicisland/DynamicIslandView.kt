@@ -122,6 +122,8 @@ class DynamicIslandView @JvmOverloads constructor(
         textSize = 13f
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
+        gravity = Gravity.CENTER_VERTICAL
+        textAlignment = View.TEXT_ALIGNMENT_CENTER
     }
     private val compactRow = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -420,6 +422,11 @@ class DynamicIslandView @JvmOverloads constructor(
         torchBlock.addView(torchLevelText)
         torchBlock.addView(torchUp)
         torchBlock.addView(torchAction)
+        for (block in listOf(mediaBlock, chargingBlock, noticeBlock, alarmBlock, callBlock,
+            recordingBlock)) {
+            block.gravity = Gravity.CENTER_HORIZONTAL
+        }
+        torchBlock.gravity = Gravity.CENTER_VERTICAL
         torchDown.setOnClickListener { adjustTorch(-1) }
         torchUp.setOnClickListener { adjustTorch(1) }
         noticeBlock.setOnClickListener { openNotice() }
@@ -1043,6 +1050,8 @@ class DynamicIslandView @JvmOverloads constructor(
         textSize = size
         this.maxLines = maxLines
         ellipsize = TextUtils.TruncateAt.END
+        gravity = Gravity.CENTER_HORIZONTAL
+        textAlignment = View.TEXT_ALIGNMENT_CENTER
     }
 
     private fun dp(value: Int): Int = (value * density).toInt()
