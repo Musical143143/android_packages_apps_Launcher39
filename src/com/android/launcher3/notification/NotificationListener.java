@@ -228,7 +228,23 @@ public class NotificationListener extends NotificationListenerService {
     public void onNotificationPosted(final StatusBarNotification sbn) {
         if (sbn != null) {
             mWorkerHandler.obtainMessage(MSG_NOTIFICATION_POSTED, sbn).sendToTarget();
+            NotificationObserver observer = sObserver;
+            if (observer != null) {
+                observer.onPosted(sbn);
+            }
         }
+    }
+
+    /** Receives posted notifications for UI such as the Dynamic Island. Called off the UI thread. */
+    public interface NotificationObserver {
+        void onPosted(StatusBarNotification sbn);
+    }
+
+    private static volatile NotificationObserver sObserver;
+
+    /** Sets or clears (null) the observer that receives posted notifications. */
+    public static void setNotificationObserver(NotificationObserver observer) {
+        sObserver = observer;
     }
 
     @Override

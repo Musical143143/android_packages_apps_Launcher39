@@ -17,16 +17,21 @@ package com.android.launcher3.dynamicisland
 
 import android.animation.ValueAnimator
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.hardware.camera2.CameraAccessException
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -34,15 +39,16 @@ import android.media.session.PlaybackState
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
+import android.service.notification.StatusBarNotification
 import android.text.TextUtils
 import android.text.format.DateFormat
 import android.transition.AutoTransition
 import android.transition.TransitionManager
 import android.util.AttributeSet
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -56,24 +62,22 @@ import com.android.launcher3.LauncherPrefsExt.DYNAMIC_ISLAND_OFFSET_X
 import com.android.launcher3.LauncherPrefsExt.DYNAMIC_ISLAND_OFFSET_Y
 import com.android.launcher3.R
 import com.android.launcher3.notification.NotificationListener
+import com.android.launcher3.notification.NotificationListener.NotificationObserver
 import java.util.Date
 
 /**
- * Dynamic Island style pill for the home screen, driven by real system state.
+ * Dynamic Island pill for the home screen. Every source is real system state:
  *
- * - Compact: a black pill at the top centre. When the device reports a display cutout, the pill
- *   takes the cutout's bounds, so it grows out of the camera hole. Otherwise it sits just below
- *   the status bar.
- * - Now playing: album art, title and a progress bar, plus previous, play/pause and next. The
- *   controls call the real media session transport. Shown only after notification access is
- *   granted to Launcher.
- * - Charging: battery percentage while plugged in. It expands briefly when the charger connects.
- * - Next alarm: shown when the next alarm clock is within 12 hours.
+ * - Torch: [CameraManager] torch callback. Tap "Turn off" in the card to switch it off.
+ * - Now playing: the active media session, once Launcher has notification access. Transport
+ *   buttons call the real session.
+ * - Notifications: new posted notifications, shown for a few seconds (needs notification access).
+ * - Charging: battery state from system broadcasts, with the percent.
+ * - Next alarm: [AlarmManager] next alarm within 12 hours.
  *
- * Tapping the pill toggles the expanded card. Size and corner changes are animated with
- * [AutoTransition] and a corner-radius animator, so the pill morphs into the card.
- *
- * It lives in the launcher window, so it is visible on the home screen only.
+ * Each kind has its own glow colour and pulse, drawn as an elevation shadow tinted to the kind.
+ * The pill sits on the display cutout when the device reports one. The position sliders in
+ * settings move it by a signed dp offset.
  */
 class DynamicIslandView @JvmOverloads constructor(
     context: Context,
@@ -85,29 +89,27 @@ class DynamicIslandView @JvmOverloads constructor(
     private val handler = Handler(Looper.getMainLooper())
     private val pillBackground = GradientDrawable().apply { setColor(Color.BLACK) }
     private var cornerPx = 0f
+    private var glowAnimator: ValueAnimator? = null
 
     private val island = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         background = pillBackground
-        clipChildren = true
+        clipChildren = false
         gravity = Gravity.CENTER_HORIZONTAL
+        isClickable = true
+        setOnClickListener {
+            expanded = !expanded
+            render(animated = true)
+        }
     }
 
-    // Compact pill content.
-    private val compactRow = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER
-        setPadding(dp(12), 0, dp(14), 0)
-    }
-    private val compactArt = ImageView(context).apply {
-        scaleType = ImageView.ScaleType.CENTER_CROP
-        visibility = GONE
-        layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { setMargins(0, 0, dp(8), 0) }
-    }
-    private val compactIcon = ImageView(context).apply {
-        setColorFilter(Color.WHITE)
-        visibility = GONE
-        layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply { setMargins(0, 0, dp(6), 0) }
+    // Compact row: a coloured dot and one line of text.
+    private val compactDot = View(context).apply {
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.WHITE)
+        }
+        layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)).apply { setMargins(0, 0, dp(8), 0) }
     }
     private val compactTitle = TextView(context).apply {
         setTextColor(Color.WHITE)
@@ -115,34 +117,29 @@ class DynamicIslandView @JvmOverloads constructor(
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
+    private val compactRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        setPadding(dp(14), 0, dp(14), 0)
+        addView(compactDot)
+        addView(compactTitle)
+    }
 
-    // Expanded card content.
+    // Expanded card: one block visible at a time, chosen by kind.
     private val expandedPanel = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(14), dp(16), dp(12))
         visibility = GONE
     }
-    private val mediaBlock = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        visibility = GONE
-    }
+
+    private val mediaBlock = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val expandedArt = ImageView(context).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
         layoutParams = LinearLayout.LayoutParams(dp(56), dp(56)).apply { setMargins(0, 0, dp(12), 0) }
     }
-    private val expandedTitle = TextView(context).apply {
-        setTextColor(Color.WHITE)
-        textSize = 15f
-        maxLines = 1
-        ellipsize = TextUtils.TruncateAt.END
-    }
-    private val expandedArtist = TextView(context).apply {
-        setTextColor(Color.argb(180, 255, 255, 255))
-        textSize = 12f
-        maxLines = 1
-        ellipsize = TextUtils.TruncateAt.END
-    }
-    private val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+    private val expandedTitle = text(15f, Color.WHITE, maxLines = 1)
+    private val expandedArtist = text(12f, Color.argb(180, 255, 255, 255), maxLines = 1)
+    private val mediaProgress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
         max = 1000
         progressTintList = ColorStateList.valueOf(Color.WHITE)
         progressBackgroundTintList = ColorStateList.valueOf(Color.argb(60, 255, 255, 255))
@@ -152,18 +149,51 @@ class DynamicIslandView @JvmOverloads constructor(
     private val prevButton = controlButton(android.R.drawable.ic_media_previous)
     private val playButton = controlButton(android.R.drawable.ic_media_play)
     private val nextButton = controlButton(android.R.drawable.ic_media_next)
-    private val detailText = TextView(context).apply {
-        setTextColor(Color.argb(200, 255, 255, 255))
-        textSize = 13f
-        gravity = Gravity.CENTER
-        visibility = GONE
+
+    private val chargingBlock = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private val chargingPercent = text(28f, Color.WHITE, maxLines = 1)
+    private val chargingLabel = text(12f, Color.argb(180, 255, 255, 255), maxLines = 1)
+    private val chargingBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+        max = 100
+        progressTintList = ColorStateList.valueOf(GLOW_CHARGING)
+        progressBackgroundTintList = ColorStateList.valueOf(Color.argb(60, 255, 255, 255))
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4))
+            .apply { topMargin = dp(10) }
     }
+
+    private val torchBlock = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    private val torchLabel = text(15f, Color.WHITE, maxLines = 1).apply {
+        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+    }
+    private val torchAction = TextView(context).apply {
+        setTextColor(Color.BLACK)
+        textSize = 13f
+        setPadding(dp(14), dp(7), dp(14), dp(7))
+        background = GradientDrawable().apply {
+            cornerRadius = dp(16).toFloat()
+            setColor(GLOW_TORCH)
+        }
+        setOnClickListener { toggleTorch() }
+    }
+
+    private val noticeBlock = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private val noticeApp = text(11f, Color.argb(160, 255, 255, 255), maxLines = 1)
+    private val noticeTitle = text(15f, Color.WHITE, maxLines = 1)
+    private val noticeBody = text(12f, Color.argb(200, 255, 255, 255), maxLines = 2)
+
+    private val alarmBlock = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private val alarmTitle = text(15f, Color.WHITE, maxLines = 1)
 
     private var media: MediaInfo? = null
     private var charging: ChargingInfo? = null
     private var alarmText: String? = null
+    private var torchOn = false
+    private var torchId: String? = null
+    private var notice: NoticeInfo? = null
     private var expanded = false
-    private var flashUntilMs = 0L
     private var controller: MediaController? = null
     private var registered = false
 
@@ -171,13 +201,18 @@ class DynamicIslandView @JvmOverloads constructor(
         context.getSystemService(MediaSessionManager::class.java)
     private val notificationListener = ComponentName(context, NotificationListener::class.java)
     private val alarmManager: AlarmManager? = context.getSystemService(AlarmManager::class.java)
+    private val cameraManager: CameraManager? = context.getSystemService(CameraManager::class.java)
 
-    // Compact geometry, from the display cutout when available, else the status bar.
     private var compactMinWidth = 0
     private var compactMinHeight = dp(28)
 
     private val collapseRunnable = Runnable {
         expanded = false
+        render(animated = true)
+    }
+
+    private val noticeExpireRunnable = Runnable {
+        notice = null
         render(animated = true)
     }
 
@@ -215,6 +250,24 @@ class DynamicIslandView @JvmOverloads constructor(
             ?: list?.firstOrNull())
     }
 
+    private val torchCallback = object : CameraManager.TorchCallback() {
+        override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+            if (cameraId == torchId) {
+                torchOn = enabled
+                render(animated = true)
+            }
+        }
+    }
+
+    private val notificationObserver = object : NotificationObserver {
+        override fun onPosted(sbn: StatusBarNotification) {
+            if (sbn.packageName == context.packageName || sbn.isOngoing) {
+                return
+            }
+            handler.post { showNotice(sbn) }
+        }
+    }
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
@@ -222,7 +275,12 @@ class DynamicIslandView @JvmOverloads constructor(
                     charging = readCharging(intent)
                     render(animated = true)
                 }
-                Intent.ACTION_POWER_CONNECTED -> flash()
+                Intent.ACTION_POWER_CONNECTED -> {
+                    expanded = true
+                    handler.removeCallbacks(collapseRunnable)
+                    handler.postDelayed(collapseRunnable, FLASH_DURATION_MS)
+                    render(animated = true)
+                }
                 AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED -> {
                     alarmText = readAlarm()
                     render(animated = true)
@@ -231,14 +289,18 @@ class DynamicIslandView @JvmOverloads constructor(
         }
     }
 
+    private val prefListener = LauncherPrefChangeListener { applyPrefs() }
+
     init {
         addView(island, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
             Gravity.CENTER_HORIZONTAL or Gravity.TOP))
-        compactRow.addView(compactArt)
-        compactRow.addView(compactIcon)
-        compactRow.addView(compactTitle)
+        clipChildren = false
         expandedPanel.addView(mediaBlock)
-        expandedPanel.addView(detailText)
+        expandedPanel.addView(chargingBlock)
+        expandedPanel.addView(torchBlock)
+        expandedPanel.addView(noticeBlock)
+        expandedPanel.addView(alarmBlock)
+
         mediaBlock.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -249,7 +311,7 @@ class DynamicIslandView @JvmOverloads constructor(
                 addView(expandedArtist)
             })
         })
-        mediaBlock.addView(progress)
+        mediaBlock.addView(mediaProgress)
         mediaBlock.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -258,6 +320,20 @@ class DynamicIslandView @JvmOverloads constructor(
             addView(playButton)
             addView(nextButton)
         })
+
+        chargingBlock.addView(chargingPercent)
+        chargingBlock.addView(chargingLabel)
+        chargingBlock.addView(chargingBar)
+
+        torchBlock.addView(torchLabel)
+        torchBlock.addView(torchAction)
+
+        noticeBlock.addView(noticeApp)
+        noticeBlock.addView(noticeTitle)
+        noticeBlock.addView(noticeBody)
+
+        alarmBlock.addView(alarmTitle)
+
         island.addView(compactRow)
         island.addView(expandedPanel)
 
@@ -267,18 +343,13 @@ class DynamicIslandView @JvmOverloads constructor(
             val c = controller ?: return@setOnClickListener
             if (media?.playing == true) c.transportControls?.pause() else c.transportControls?.play()
         }
-        island.isClickable = true
-        island.setOnClickListener {
-            expanded = !expanded
-            render(animated = true)
-        }
         visibility = GONE
     }
 
-    private val prefListener = LauncherPrefChangeListener { applyPrefs() }
-
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        // Let the glow shadow draw outside this view's bounds.
+        (parent as? ViewGroup)?.clipChildren = false
         LauncherPrefs.get(context).addListener(
             prefListener, DYNAMIC_ISLAND_ENABLED, DYNAMIC_ISLAND_OFFSET_X, DYNAMIC_ISLAND_OFFSET_Y)
         applyPrefs()
@@ -318,6 +389,9 @@ class DynamicIslandView @JvmOverloads constructor(
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         startMediaTracking()
+        torchId = findTorchId()
+        cameraManager?.registerTorchCallback(torchCallback, handler)
+        NotificationListener.setNotificationObserver(notificationObserver)
         charging = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             ?.let { readCharging(it) }
         alarmText = readAlarm()
@@ -328,15 +402,22 @@ class DynamicIslandView @JvmOverloads constructor(
             registered = false
             context.unregisterReceiver(receiver)
             stopMediaTracking()
+            cameraManager?.unregisterTorchCallback(torchCallback)
+            NotificationListener.setNotificationObserver(null)
         }
         handler.removeCallbacks(collapseRunnable)
         handler.removeCallbacks(progressRunnable)
+        handler.removeCallbacks(noticeExpireRunnable)
+        glowAnimator?.cancel()
+        glowAnimator = null
         media = null
         charging = null
         alarmText = null
+        notice = null
+        torchOn = false
     }
 
-    /** Places the compact pill on the display cutout, or just below the status bar. */
+    /** Places the compact pill on the display cutout, or just below the status bar, then offsets it. */
     private fun applyCompactGeometry() {
         val cutout = rootWindowInsets?.displayCutout?.boundingRects
             ?.firstOrNull { it.top <= dp(60) && it.height() > 0 }
@@ -358,14 +439,6 @@ class DynamicIslandView @JvmOverloads constructor(
         requestLayout()
     }
 
-    private fun flash() {
-        expanded = true
-        flashUntilMs = System.currentTimeMillis() + FLASH_DURATION_MS
-        handler.removeCallbacks(collapseRunnable)
-        handler.postDelayed(collapseRunnable, FLASH_DURATION_MS)
-        render(animated = true)
-    }
-
     private fun startMediaTracking() {
         if (!hasNotificationAccess()) {
             return
@@ -377,7 +450,6 @@ class DynamicIslandView @JvmOverloads constructor(
             bindController(sessions?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
                 ?: sessions?.firstOrNull())
         } catch (e: SecurityException) {
-            // Access was revoked between the check and the call.
             media = null
         }
     }
@@ -407,17 +479,53 @@ class DynamicIslandView @JvmOverloads constructor(
         controller?.unregisterCallback(controllerCallback)
         controller = c
         c?.registerCallback(controllerCallback, handler)
-        val wasPlaying = media?.playing == true
         media = readMedia()
-        if (media != null && !wasPlaying && media?.playing == true) {
-            flash()
-        } else {
-            render(animated = true)
-        }
         handler.removeCallbacks(progressRunnable)
         if (media?.playing == true) {
             handler.post(progressRunnable)
         }
+        render(animated = true)
+    }
+
+    private fun findTorchId(): String? {
+        val cm = cameraManager ?: return null
+        return try {
+            cm.cameraIdList.firstOrNull {
+                cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            }
+        } catch (e: CameraAccessException) {
+            null
+        }
+    }
+
+    private fun toggleTorch() {
+        val cm = cameraManager ?: return
+        val id = torchId ?: return
+        try {
+            cm.setTorchMode(id, !torchOn)
+        } catch (e: CameraAccessException) {
+            // Camera busy or unavailable. The torch callback keeps the state accurate.
+        }
+    }
+
+    private fun showNotice(sbn: StatusBarNotification) {
+        val extras = sbn.notification.extras
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val body = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        if (title.isEmpty() && body.isEmpty()) {
+            return
+        }
+        notice = NoticeInfo(title, body, appLabel(sbn.packageName))
+        handler.removeCallbacks(noticeExpireRunnable)
+        handler.postDelayed(noticeExpireRunnable, NOTICE_DURATION_MS)
+        render(animated = true)
+    }
+
+    private fun appLabel(pkg: String): String = try {
+        val pm = context.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, PackageManager.GET_META_DATA)).toString()
+    } catch (e: PackageManager.NameNotFoundException) {
+        pkg
     }
 
     private fun readMedia(): MediaInfo? {
@@ -439,7 +547,11 @@ class DynamicIslandView @JvmOverloads constructor(
 
     private fun readCharging(intent: Intent): ChargingInfo? {
         val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
-        if (plugged == 0) {
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val isCharging = plugged != 0 ||
+            status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        if (!isCharging) {
             return null
         }
         val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
@@ -460,26 +572,19 @@ class DynamicIslandView @JvmOverloads constructor(
         return DateFormat.getTimeFormat(context).format(Date(trigger))
     }
 
-    /** Chooses what the island shows: now playing, then charging, then the next alarm. */
-    private fun pickContent(): Content? {
-        media?.takeIf { it.playing }?.let {
-            return Content(Kind.MEDIA, it.title, it.artist, it.art, null)
-        }
-        charging?.let {
-            val label = context.getString(R.string.dynamic_island_charging)
-            return Content(Kind.CHARGING, "$label · ${it.percent}%", null, null,
-                android.R.drawable.ic_lock_idle_charging)
-        }
-        alarmText?.let {
-            return Content(Kind.ALARM, context.getString(R.string.dynamic_island_alarm, it), null,
-                null, android.R.drawable.ic_lock_idle_alarm)
-        }
-        return null
+    /** Priority: torch on, now playing, a new notification, charging, then the next alarm. */
+    private fun pickKind(): Kind? = when {
+        torchOn -> Kind.TORCH
+        media?.playing == true -> Kind.MEDIA
+        notice != null -> Kind.NOTIFICATION
+        charging != null -> Kind.CHARGING
+        alarmText != null -> Kind.ALARM
+        else -> null
     }
 
     private fun render(animated: Boolean) {
-        val content = pickContent()
-        if (content == null) {
+        val kind = pickKind()
+        if (kind == null) {
             hide()
             return
         }
@@ -492,54 +597,86 @@ class DynamicIslandView @JvmOverloads constructor(
             TransitionManager.beginDelayedTransition(island, AutoTransition().setDuration(340))
         }
 
-        // Compact row.
-        compactTitle.text = content.title
-        compactArt.setImageDrawable(content.art?.let(::roundedArt))
-        compactArt.visibility = if (content.art != null) VISIBLE else GONE
-        if (content.iconRes != null) {
-            compactIcon.setImageResource(content.iconRes)
-            compactIcon.visibility = VISIBLE
-        } else {
-            compactIcon.visibility = GONE
-        }
+        compactTitle.text = compactText(kind)
+        compactDot.background.setTint(kindColor(kind))
 
-        // Expanded card.
-        val isMedia = content.kind == Kind.MEDIA
-        mediaBlock.visibility = if (isMedia) VISIBLE else GONE
-        detailText.visibility = if (isMedia) GONE else VISIBLE
-        detailText.text = when (content.kind) {
-            Kind.CHARGING -> context.getString(R.string.dynamic_island_charging)
-            Kind.ALARM -> context.getString(R.string.dynamic_island_next_alarm)
-            Kind.MEDIA -> null
+        showBlock(kind)
+        when (kind) {
+            Kind.MEDIA -> renderMedia()
+            Kind.CHARGING -> renderCharging()
+            Kind.TORCH -> renderTorch()
+            Kind.NOTIFICATION -> renderNotice()
+            Kind.ALARM -> alarmTitle.text = context.getString(R.string.dynamic_island_alarm, alarmText)
         }
-        expandedTitle.text = content.title
-        expandedArtist.text = content.subtitle
-        expandedArtist.visibility = if (TextUtils.isEmpty(content.subtitle)) GONE else VISIBLE
-        expandedArt.setImageDrawable(content.art?.let(::roundedArt))
-        playButton.setImageResource(
-            if (media?.playing == true) android.R.drawable.ic_media_pause
-            else android.R.drawable.ic_media_play)
 
         expandedPanel.visibility = if (expanded) VISIBLE else GONE
         compactRow.visibility = if (expanded) GONE else VISIBLE
         island.minimumWidth = if (expanded) dp(EXPANDED_MIN_WIDTH_DP) else compactMinWidth
         island.minimumHeight = if (expanded) 0 else compactMinHeight
         animateCorner(expanded)
+        applyGlow(kind)
+    }
+
+    private fun compactText(kind: Kind): String = when (kind) {
+        Kind.MEDIA -> media?.title.orEmpty()
+        Kind.CHARGING -> "${context.getString(R.string.dynamic_island_charging)} · ${charging?.percent}%"
+        Kind.TORCH -> context.getString(R.string.dynamic_island_flashlight_on)
+        Kind.NOTIFICATION -> notice?.title?.takeIf { it.isNotEmpty() } ?: notice?.app.orEmpty()
+        Kind.ALARM -> context.getString(R.string.dynamic_island_alarm, alarmText)
+    }
+
+    private fun showBlock(kind: Kind) {
+        mediaBlock.visibility = if (kind == Kind.MEDIA) VISIBLE else GONE
+        chargingBlock.visibility = if (kind == Kind.CHARGING) VISIBLE else GONE
+        torchBlock.visibility = if (kind == Kind.TORCH) VISIBLE else GONE
+        noticeBlock.visibility = if (kind == Kind.NOTIFICATION) VISIBLE else GONE
+        alarmBlock.visibility = if (kind == Kind.ALARM) VISIBLE else GONE
+    }
+
+    private fun renderMedia() {
+        val info = media ?: return
+        expandedTitle.text = info.title
+        expandedArtist.text = info.artist
+        expandedArtist.visibility = if (TextUtils.isEmpty(info.artist)) GONE else VISIBLE
+        expandedArt.setImageDrawable(info.art?.let(::roundedArt))
+        playButton.setImageResource(
+            if (info.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
         renderMediaProgress()
     }
 
     private fun renderMediaProgress() {
         val info = media ?: return
         if (info.durationMs > 0) {
-            progress.progress = (info.positionMs * 1000 / info.durationMs).toInt()
-                .coerceIn(0, 1000)
+            mediaProgress.progress = (info.positionMs * 1000 / info.durationMs).toInt().coerceIn(0, 1000)
         }
+    }
+
+    private fun renderCharging() {
+        val info = charging ?: return
+        chargingPercent.text = "${info.percent}%"
+        chargingLabel.text = context.getString(R.string.dynamic_island_charging_card)
+        chargingBar.progress = info.percent
+    }
+
+    private fun renderTorch() {
+        torchLabel.text = context.getString(R.string.dynamic_island_flashlight_on)
+        torchAction.text = context.getString(R.string.dynamic_island_flashlight_turn_off)
+    }
+
+    private fun renderNotice() {
+        val info = notice ?: return
+        noticeApp.text = info.app
+        noticeTitle.text = info.title
+        noticeTitle.visibility = if (info.title.isEmpty()) GONE else VISIBLE
+        noticeBody.text = info.body
+        noticeBody.visibility = if (info.body.isEmpty()) GONE else VISIBLE
     }
 
     private fun hide() {
         if (visibility == GONE) {
             return
         }
+        glowAnimator?.cancel()
         animate().alpha(0f).setDuration(200).withEndAction { visibility = GONE }.start()
     }
 
@@ -558,29 +695,69 @@ class DynamicIslandView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * Glow is an elevation shadow tinted to the kind. Kinds with a pulse animate their elevation,
+     * the others hold a steady glow.
+     */
+    private fun applyGlow(kind: Kind) {
+        val color = kindColor(kind)
+        island.outlineSpotShadowColor = color
+        island.outlineAmbientShadowColor = color
+        glowAnimator?.cancel()
+        glowAnimator = null
+        val (low, high, periodMs) = glowSpec(kind)
+        if (periodMs <= 0L) {
+            island.elevation = dp(high).toFloat()
+            return
+        }
+        glowAnimator = ValueAnimator.ofFloat(dp(low).toFloat(), dp(high).toFloat()).apply {
+            duration = periodMs
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            addUpdateListener { island.elevation = it.animatedValue as Float }
+            start()
+        }
+    }
+
+    private fun kindColor(kind: Kind): Int = when (kind) {
+        Kind.MEDIA -> GLOW_MEDIA
+        Kind.CHARGING -> GLOW_CHARGING
+        Kind.TORCH -> GLOW_TORCH
+        Kind.NOTIFICATION -> GLOW_NOTICE
+        Kind.ALARM -> GLOW_ALARM
+    }
+
+    /** Returns low dp, high dp and pulse period in ms (0 means a steady glow). */
+    private fun glowSpec(kind: Kind): Triple<Int, Int, Long> = when (kind) {
+        Kind.MEDIA -> Triple(4, 14, 1400L)
+        Kind.CHARGING -> Triple(6, 22, 2200L)
+        Kind.TORCH -> Triple(18, 18, 0L)
+        Kind.NOTIFICATION -> Triple(6, 20, 900L)
+        Kind.ALARM -> Triple(8, 8, 0L)
+    }
+
     private fun roundedArt(bitmap: Bitmap) =
         RoundedBitmapDrawableFactory.create(resources, bitmap).apply {
             cornerRadius = 8f * density
         }
 
-    private fun controlButton(iconRes: Int) = ImageButton(context).apply {
+    private fun controlButton(iconRes: Int) = android.widget.ImageButton(context).apply {
         setImageResource(iconRes)
         setColorFilter(Color.WHITE)
         background = null
         layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
     }
 
+    private fun text(size: Float, color: Int, maxLines: Int) = TextView(context).apply {
+        setTextColor(color)
+        textSize = size
+        this.maxLines = maxLines
+        ellipsize = TextUtils.TruncateAt.END
+    }
+
     private fun dp(value: Int): Int = (value * density).toInt()
 
-    private enum class Kind { MEDIA, CHARGING, ALARM }
-
-    private data class Content(
-        val kind: Kind,
-        val title: String,
-        val subtitle: String?,
-        val art: Bitmap?,
-        val iconRes: Int?,
-    )
+    private enum class Kind { MEDIA, CHARGING, TORCH, NOTIFICATION, ALARM }
 
     private data class MediaInfo(
         val title: String,
@@ -593,11 +770,20 @@ class DynamicIslandView @JvmOverloads constructor(
 
     private data class ChargingInfo(val percent: Int)
 
+    private data class NoticeInfo(val title: String, val body: String, val app: String)
+
     private companion object {
         const val FLASH_DURATION_MS = 3500L
+        const val NOTICE_DURATION_MS = 4500L
         const val TWELVE_HOURS_MS = 12L * 60 * 60 * 1000
         const val PROGRESS_TICK_MS = 1000L
         const val EXPANDED_MIN_WIDTH_DP = 320
         const val EXPANDED_CORNER_DP = 28
+
+        val GLOW_MEDIA = Color.parseColor("#8B5CF6")
+        val GLOW_CHARGING = Color.parseColor("#34D399")
+        val GLOW_TORCH = Color.parseColor("#FDE047")
+        val GLOW_NOTICE = Color.parseColor("#38BDF8")
+        val GLOW_ALARM = Color.parseColor("#FB923C")
     }
 }

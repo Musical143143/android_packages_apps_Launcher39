@@ -606,6 +606,10 @@
     <string name="dynamic_island_charging">Charging</string>
     <string name="dynamic_island_alarm">Alarm %1$s</string>
     <string name="dynamic_island_next_alarm">Next alarm</string>
+    <string name="dynamic_island_flashlight_on">Flashlight on</string>
+    <string name="dynamic_island_flashlight_turn_off">Turn off</string>
+    <string name="dynamic_island_flashlight_turn_on">Turn on</string>
+    <string name="dynamic_island_charging_card">Charging</string>
     <string name="dynamic_island_settings_title">Dynamic Island</string>
     <string name="dynamic_island_settings_summary">Top pill over the camera, now playing, charging and alarms</string>
     <string name="dynamic_island_enable_title">Show Dynamic Island</string>
