@@ -602,6 +602,11 @@
     <string name="ax_page_transition_flip">Flip</string>
     <string name="ax_page_transition_card">Card</string>
     <string name="ax_page_transition_tilt">Tilt</string>
+    <string name="ax_page_transition_zoom">Zoom</string>
+    <string name="ax_page_transition_fold">Fold</string>
+    <string name="ax_page_transition_spin">Spin</string>
+    <string name="ax_page_transition_stack">Stack</string>
+    <string name="ax_page_transition_parallax">Parallax</string>
     <!-- Dynamic Island pill shown at the top of the home screen. -->
     <string name="dynamic_island_charging">Charging</string>
     <string name="dynamic_island_alarm">Alarm %1$s</string>

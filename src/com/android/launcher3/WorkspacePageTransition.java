@@ -37,7 +37,12 @@ public enum WorkspacePageTransition {
     CUBE("cube"),
     FLIP("flip"),
     CARD("card"),
-    TILT("tilt");
+    TILT("tilt"),
+    ZOOM("zoom"),
+    FOLD("fold"),
+    SPIN("spin"),
+    STACK("stack"),
+    PARALLAX("parallax");
 
     /** Stored value in preferences. Stable across releases, do not rename. */
     private final String mKey;
@@ -92,6 +97,8 @@ public enum WorkspacePageTransition {
         page.setRotationY(0f);
         page.setScaleX(1f);
         page.setScaleY(1f);
+        page.setAlpha(1f);
+        page.setTranslationZ(0f);
         page.setPivotX(w / 2f);
         page.setPivotY(h / 2f);
 
@@ -99,42 +106,85 @@ public enum WorkspacePageTransition {
             return;
         }
 
+        // Effects are deliberately strong and distinct. Pivots sit on the edge a page leaves
+        // from, so the motion reads as a real turn. Scroll already moves the page, so effects
+        // avoid adding large sideways travel of their own.
         switch (this) {
             case ROLL:
-                // Rolling drum: linear horizontal travel plus an eased roll tilt about the
-                // bottom edge.
+                // Drum roll: the page rolls over its bottom corner on the side it leaves.
+                page.setPivotX(p > 0 ? w : 0f);
                 page.setPivotY(h);
-                page.setTranslationX(-p * w * 0.92f);
-                page.setRotation(ep * -6f);
-                page.setScaleY(1f - 0.04f * e);
+                page.setRotation(ep * -18f);
+                page.setAlpha(1f - 0.35f * e);
                 break;
 
             case CUBE:
-                // Faces of a cube turning around the edge shared with the neighbour.
+                // Faces of a cube turning around the shared edge.
                 page.setPivotX(p > 0 ? w : 0f);
                 page.setRotationY(ep * 90f);
                 break;
 
             case FLIP:
                 // Card flip about the vertical centre axis.
-                page.setRotationY(ep * -80f);
-                page.setScaleX(1f - 0.10f * e);
+                page.setRotationY(ep * -100f);
+                page.setAlpha(1f - 0.6f * e);
                 break;
 
             case CARD:
-                // Current page stays in front; neighbours shrink and tuck behind it.
-                page.setScaleX(1f - 0.12f * e);
-                page.setScaleY(1f - 0.12f * e);
-                page.setTranslationX(-p * w * 0.10f);
+                // The page shrinks, tilts back and fades, like a card being dealt away.
+                page.setScaleX(1f - 0.22f * e);
+                page.setScaleY(1f - 0.22f * e);
+                page.setRotationX(ep * 8f);
+                page.setAlpha(1f - 0.45f * e);
                 break;
 
             case TILT:
-                // Subtle 3D lean toward the direction of travel, anchored on the far edge.
+                // Lean into the direction of travel on the far edge.
                 page.setPivotX(p > 0 ? w : 0f);
-                page.setRotationY(ep * 22f);
-                page.setTranslationX(-p * w * 0.06f);
-                page.setScaleX(1f - 0.05f * e);
-                page.setScaleY(1f - 0.05f * e);
+                page.setRotationY(ep * 40f);
+                page.setRotationX(-6f * e);
+                page.setScaleX(1f - 0.08f * e);
+                page.setScaleY(1f - 0.08f * e);
+                break;
+
+            case ZOOM:
+                // Pages zoom away into depth and fade out.
+                page.setScaleX(1f - 0.5f * e);
+                page.setScaleY(1f - 0.5f * e);
+                page.setAlpha(1f - 0.7f * e);
+                break;
+
+            case FOLD:
+                // Accordion: the page folds flat onto the edge it leaves.
+                page.setPivotX(p > 0 ? w : 0f);
+                page.setScaleX(1f - 0.8f * e);
+                page.setAlpha(1f - 0.3f * e);
+                break;
+
+            case SPIN:
+                // The page spins flat around its centre as it leaves.
+                page.setRotation(ep * 120f);
+                page.setScaleX(1f - 0.3f * e);
+                page.setScaleY(1f - 0.3f * e);
+                page.setAlpha(1f - 0.5f * e);
+                break;
+
+            case STACK:
+                // Pages turn in depth on the far edge, like a deck being shuffled.
+                page.setPivotX(p > 0 ? w : 0f);
+                page.setRotationY(ep * -28f);
+                page.setTranslationZ(-e * density * 30f);
+                page.setScaleX(1f - 0.1f * e);
+                page.setScaleY(1f - 0.1f * e);
+                break;
+
+            case PARALLAX:
+                // Pages lag the finger, so the neighbour and the current page move at
+                // different speeds.
+                page.setTranslationX(p * w * 0.35f);
+                page.setScaleX(1f - 0.08f * e);
+                page.setScaleY(1f - 0.08f * e);
+                page.setAlpha(1f - 0.3f * e);
                 break;
 
             default:
