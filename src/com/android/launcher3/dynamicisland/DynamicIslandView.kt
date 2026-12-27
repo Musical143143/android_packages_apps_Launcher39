@@ -39,8 +39,10 @@ import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.service.notification.StatusBarNotification
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
@@ -172,6 +174,11 @@ class DynamicIslandView @JvmOverloads constructor(
     private val torchLabel = text(15f, Color.WHITE, maxLines = 1).apply {
         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
     }
+    private val torchDown = controlChip("-")
+    private val torchUp = controlChip("+")
+    private val torchLevelText = text(13f, Color.WHITE, maxLines = 1).apply {
+        setPadding(dp(8), 0, dp(8), 0)
+    }
     private val torchAction = TextView(context).apply {
         setTextColor(Color.BLACK)
         textSize = 13f
@@ -212,6 +219,8 @@ class DynamicIslandView @JvmOverloads constructor(
     private var alarmText: String? = null
     private var torchOn = false
     private var torchId: String? = null
+    private var torchLevel = 1
+    private var torchMaxLevel = 1
     private var notice: NoticeInfo? = null
     private var liveNotice: NoticeInfo? = null
     private var liveKey: String? = null
@@ -295,6 +304,13 @@ class DynamicIslandView @JvmOverloads constructor(
             if (cameraId == torchId) {
                 torchOn = enabled
                 render(animated = true)
+            }
+        }
+
+        override fun onTorchStrengthLevelChanged(cameraId: String, strengthLevel: Int) {
+            if (cameraId == torchId) {
+                torchLevel = strengthLevel
+                render(animated = false)
             }
         }
     }
@@ -400,7 +416,15 @@ class DynamicIslandView @JvmOverloads constructor(
         chargingBlock.addView(chargingBar)
 
         torchBlock.addView(torchLabel)
+        torchBlock.addView(torchDown)
+        torchBlock.addView(torchLevelText)
+        torchBlock.addView(torchUp)
         torchBlock.addView(torchAction)
+        torchDown.setOnClickListener { adjustTorch(-1) }
+        torchUp.setOnClickListener { adjustTorch(1) }
+        noticeBlock.setOnClickListener { openNotice() }
+        alarmBlock.setOnClickListener { openAlarm() }
+        chargingBlock.setOnClickListener { openBatterySettings() }
 
         noticeBlock.addView(noticeApp)
         noticeBlock.addView(noticeTitle)
@@ -475,6 +499,8 @@ class DynamicIslandView @JvmOverloads constructor(
         startMediaTracking()
         startCallTracking()
         torchId = findTorchId()
+        torchMaxLevel = torchId?.let { readTorchMaxLevel(it) } ?: 1
+        torchLevel = 1
         cameraManager?.registerTorchCallback(torchCallback, handler)
         NotificationListener.setNotificationObserver(notificationObserver)
         charging = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -609,6 +635,78 @@ class DynamicIslandView @JvmOverloads constructor(
         }
     }
 
+    private fun readTorchMaxLevel(id: String): Int {
+        if (Build.VERSION.SDK_INT < 33) {
+            return 1
+        }
+        return try {
+            cameraManager?.getCameraCharacteristics(id)
+                ?.get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL) ?: 1
+        } catch (e: CameraAccessException) {
+            1
+        }
+    }
+
+    /** Raises or lowers torch brightness where the camera supports strength levels. */
+    private fun adjustTorch(delta: Int) {
+        val cm = cameraManager ?: return
+        val id = torchId ?: return
+        if (torchMaxLevel <= 1) {
+            return
+        }
+        val level = (torchLevel + delta).coerceIn(1, torchMaxLevel)
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                cm.turnOnTorchWithStrengthLevel(id, level)
+            }
+            torchLevel = level
+        } catch (e: CameraAccessException) {
+            // Camera busy or unavailable.
+        } catch (e: SecurityException) {
+            // Not allowed on this build.
+        } catch (e: IllegalArgumentException) {
+            // Level outside the camera's range.
+        }
+        render(animated = false)
+    }
+
+    private fun openNotice() {
+        val intent = if (pickKind() == Kind.LIVE) liveNotice?.intent else notice?.intent
+        try {
+            intent?.send()
+        } catch (e: PendingIntent.CanceledException) {
+            // The app already closed the notification.
+        }
+        notice = null
+        render(animated = true)
+    }
+
+    private fun openAlarm() {
+        try {
+            alarmManager?.nextAlarmClock?.showIntent?.send()
+        } catch (e: PendingIntent.CanceledException) {
+            // Alarm app unavailable.
+        }
+    }
+
+    private fun openBatterySettings() {
+        context.startActivity(
+            Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    private fun controlChip(label: String) = TextView(context).apply {
+        text = label
+        setTextColor(Color.WHITE)
+        textSize = 16f
+        gravity = Gravity.CENTER
+        setPadding(dp(12), dp(4), dp(12), dp(4))
+        background = GradientDrawable().apply {
+            cornerRadius = dp(14).toFloat()
+            setColor(Color.argb(60, 255, 255, 255))
+        }
+        isClickable = true
+    }
+
     private fun toggleTorch() {
         val cm = cameraManager ?: return
         val id = torchId ?: return
@@ -628,7 +726,7 @@ class DynamicIslandView @JvmOverloads constructor(
         if (title.isEmpty() && body.isEmpty()) {
             return
         }
-        notice = NoticeInfo(title, body, appLabel(sbn.packageName))
+        notice = NoticeInfo(title, body, appLabel(sbn.packageName), sbn.notification.contentIntent)
         handler.removeCallbacks(noticeExpireRunnable)
         handler.postDelayed(noticeExpireRunnable, NOTICE_DURATION_MS)
         render(animated = true)
@@ -674,7 +772,7 @@ class DynamicIslandView @JvmOverloads constructor(
             return
         }
         liveKey = sbn.key
-        liveNotice = NoticeInfo(title, body, appLabel(sbn.packageName))
+        liveNotice = NoticeInfo(title, body, appLabel(sbn.packageName), sbn.notification.contentIntent)
         render(animated = true)
     }
 
@@ -833,6 +931,11 @@ class DynamicIslandView @JvmOverloads constructor(
     private fun renderTorch() {
         torchLabel.text = context.getString(R.string.dynamic_island_flashlight_on)
         torchAction.text = context.getString(R.string.dynamic_island_flashlight_turn_off)
+        val canAdjust = torchMaxLevel > 1
+        torchDown.visibility = if (canAdjust) VISIBLE else GONE
+        torchUp.visibility = if (canAdjust) VISIBLE else GONE
+        torchLevelText.visibility = if (canAdjust) VISIBLE else GONE
+        torchLevelText.text = "$torchLevel/$torchMaxLevel"
     }
 
     private fun callLabelRes(): Int =
@@ -957,7 +1060,12 @@ class DynamicIslandView @JvmOverloads constructor(
 
     private data class ChargingInfo(val percent: Int)
 
-    private data class NoticeInfo(val title: String, val body: String, val app: String)
+    private data class NoticeInfo(
+        val title: String,
+        val body: String,
+        val app: String,
+        val intent: PendingIntent? = null,
+    )
 
     private companion object {
         const val FLASH_DURATION_MS = 3500L
