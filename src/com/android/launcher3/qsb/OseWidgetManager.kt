@@ -216,10 +216,9 @@ constructor(
 
         @JvmStatic
         fun isSearchBarEnabled(launcherPrefs: LauncherPrefs): Boolean {
-            val provider = launcherPrefs.get(LauncherPrefsExt.HOTSEAT_SEARCH_PROVIDER)
-            return launcherPrefs.get(LauncherPrefsExt.HOTSEAT_SEARCH_BAR) &&
-                provider.isNotBlank() &&
-                provider != SEARCH_PROVIDER_NONE
+            // The glass search pill opens universal search without a widget provider, so the
+            // bar shows whenever the search bar toggle is on, even with no provider chosen.
+            return launcherPrefs.get(LauncherPrefsExt.HOTSEAT_SEARCH_BAR)
         }
 
         @JvmStatic
