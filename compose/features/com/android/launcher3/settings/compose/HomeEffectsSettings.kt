@@ -16,6 +16,7 @@
 package com.android.launcher3.settings.compose
 
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
@@ -79,6 +80,20 @@ internal fun DynamicIslandScreen() {
                 onClick = {
                     context.startActivity(
                         Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                },
+            )
+        }
+        item {
+            CategoryPreference(
+                titleRes = R.string.dynamic_island_phone_access_title,
+                summaryRes = R.string.dynamic_island_phone_access_summary,
+                onClick = {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + context.packageName),
+                        ),
+                    )
                 },
             )
         }

@@ -15,6 +15,7 @@
  */
 package com.android.launcher3.dynamicisland
 
+import android.Manifest
 import android.animation.ValueAnimator
 import android.app.AlarmManager
 import android.app.Notification
@@ -40,6 +41,8 @@ import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.service.notification.StatusBarNotification
+import android.telephony.TelephonyCallback
+import android.telephony.TelephonyManager
 import android.text.TextUtils
 import android.text.format.DateFormat
 import android.transition.AutoTransition
@@ -187,12 +190,27 @@ class DynamicIslandView @JvmOverloads constructor(
     private val alarmBlock = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val alarmTitle = text(15f, Color.WHITE, maxLines = 1)
 
+    private val callBlock = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private val callTitle = text(15f, Color.WHITE, maxLines = 1)
+    private val recordingBlock = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private val recordingTitle = text(15f, Color.WHITE, maxLines = 1)
+    private val recordingTime = text(12f, Color.argb(180, 255, 255, 255), maxLines = 1)
+
     private var media: MediaInfo? = null
     private var charging: ChargingInfo? = null
     private var alarmText: String? = null
     private var torchOn = false
     private var torchId: String? = null
     private var notice: NoticeInfo? = null
+    private var liveNotice: NoticeInfo? = null
+    private var liveKey: String? = null
+    private var callState = TelephonyManager.CALL_STATE_IDLE
+    private var telephonyCallback: TelephonyCallback? = null
+    private val telephonyManager: TelephonyManager? by lazy {
+        context.getSystemService(TelephonyManager::class.java)
+    }
+    private var recording = false
+    private var recordingStartedAt = 0L
     private var expanded = false
     private var controller: MediaController? = null
     private var registered = false
@@ -214,6 +232,15 @@ class DynamicIslandView @JvmOverloads constructor(
     private val noticeExpireRunnable = Runnable {
         notice = null
         render(animated = true)
+    }
+
+    private val recordingTickRunnable = object : Runnable {
+        override fun run() {
+            if (recording) {
+                render(animated = false)
+                handler.postDelayed(this, 1000L)
+            }
+        }
     }
 
     private val progressRunnable = object : Runnable {
@@ -261,10 +288,20 @@ class DynamicIslandView @JvmOverloads constructor(
 
     private val notificationObserver = object : NotificationObserver {
         override fun onPosted(sbn: StatusBarNotification) {
-            if (sbn.packageName == context.packageName || sbn.isOngoing) {
+            if (sbn.packageName == context.packageName) {
                 return
             }
-            handler.post { showNotice(sbn) }
+            handler.post { if (sbn.isOngoing) showLive(sbn) else showNotice(sbn) }
+        }
+
+        override fun onRemoved(sbn: StatusBarNotification) {
+            handler.post {
+                if (sbn.key == liveKey) {
+                    liveKey = null
+                    liveNotice = null
+                    render(animated = true)
+                }
+            }
         }
     }
 
@@ -279,6 +316,15 @@ class DynamicIslandView @JvmOverloads constructor(
                     expanded = true
                     handler.removeCallbacks(collapseRunnable)
                     handler.postDelayed(collapseRunnable, FLASH_DURATION_MS)
+                    render(animated = true)
+                }
+                ACTION_RECORDING_STATE -> {
+                    recording = intent.getBooleanExtra(EXTRA_RECORDING, false)
+                    recordingStartedAt = intent.getLongExtra(EXTRA_STARTED_AT, System.currentTimeMillis())
+                    handler.removeCallbacks(recordingTickRunnable)
+                    if (recording) {
+                        handler.post(recordingTickRunnable)
+                    }
                     render(animated = true)
                 }
                 AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED -> {
@@ -300,6 +346,8 @@ class DynamicIslandView @JvmOverloads constructor(
         expandedPanel.addView(torchBlock)
         expandedPanel.addView(noticeBlock)
         expandedPanel.addView(alarmBlock)
+        expandedPanel.addView(callBlock)
+        expandedPanel.addView(recordingBlock)
 
         mediaBlock.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -333,6 +381,9 @@ class DynamicIslandView @JvmOverloads constructor(
         noticeBlock.addView(noticeBody)
 
         alarmBlock.addView(alarmTitle)
+        callBlock.addView(callTitle)
+        recordingBlock.addView(recordingTitle)
+        recordingBlock.addView(recordingTime)
 
         island.addView(compactRow)
         island.addView(expandedPanel)
@@ -385,10 +436,12 @@ class DynamicIslandView @JvmOverloads constructor(
                 addAction(Intent.ACTION_BATTERY_CHANGED)
                 addAction(Intent.ACTION_POWER_CONNECTED)
                 addAction(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED)
+                addAction(ACTION_RECORDING_STATE)
             },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         startMediaTracking()
+        startCallTracking()
         torchId = findTorchId()
         cameraManager?.registerTorchCallback(torchCallback, handler)
         NotificationListener.setNotificationObserver(notificationObserver)
@@ -403,6 +456,7 @@ class DynamicIslandView @JvmOverloads constructor(
             context.unregisterReceiver(receiver)
             stopMediaTracking()
             cameraManager?.unregisterTorchCallback(torchCallback)
+            stopCallTracking()
             NotificationListener.setNotificationObserver(null)
         }
         handler.removeCallbacks(collapseRunnable)
@@ -414,6 +468,10 @@ class DynamicIslandView @JvmOverloads constructor(
         charging = null
         alarmText = null
         notice = null
+        liveNotice = null
+        liveKey = null
+        recording = false
+        handler.removeCallbacks(recordingTickRunnable)
         torchOn = false
     }
 
@@ -487,6 +545,31 @@ class DynamicIslandView @JvmOverloads constructor(
         render(animated = true)
     }
 
+    private fun startCallTracking() {
+        if (context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) !=
+            PackageManager.PERMISSION_GRANTED) {
+            return
+        }
+        val callback = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
+            override fun onCallStateChanged(state: Int) {
+                callState = state
+                render(animated = true)
+            }
+        }
+        try {
+            telephonyManager?.registerTelephonyCallback(context.mainExecutor, callback)
+            telephonyCallback = callback
+        } catch (e: SecurityException) {
+            telephonyCallback = null
+        }
+    }
+
+    private fun stopCallTracking() {
+        telephonyCallback?.let { telephonyManager?.unregisterTelephonyCallback(it) }
+        telephonyCallback = null
+        callState = TelephonyManager.CALL_STATE_IDLE
+    }
+
     private fun findTorchId(): String? {
         val cm = cameraManager ?: return null
         return try {
@@ -518,6 +601,18 @@ class DynamicIslandView @JvmOverloads constructor(
         notice = NoticeInfo(title, body, appLabel(sbn.packageName))
         handler.removeCallbacks(noticeExpireRunnable)
         handler.postDelayed(noticeExpireRunnable, NOTICE_DURATION_MS)
+        render(animated = true)
+    }
+
+    private fun showLive(sbn: StatusBarNotification) {
+        val extras = sbn.notification.extras
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val body = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        if (title.isEmpty() && body.isEmpty()) {
+            return
+        }
+        liveKey = sbn.key
+        liveNotice = NoticeInfo(title, body, appLabel(sbn.packageName))
         render(animated = true)
     }
 
@@ -575,8 +670,11 @@ class DynamicIslandView @JvmOverloads constructor(
     /** Priority: torch on, now playing, a new notification, charging, then the next alarm. */
     private fun pickKind(): Kind? = when {
         torchOn -> Kind.TORCH
+        callState != TelephonyManager.CALL_STATE_IDLE -> Kind.CALL
+        recording -> Kind.RECORDING
         media?.playing == true -> Kind.MEDIA
         notice != null -> Kind.NOTIFICATION
+        liveNotice != null -> Kind.LIVE
         charging != null -> Kind.CHARGING
         alarmText != null -> Kind.ALARM
         else -> null
@@ -605,8 +703,14 @@ class DynamicIslandView @JvmOverloads constructor(
             Kind.MEDIA -> renderMedia()
             Kind.CHARGING -> renderCharging()
             Kind.TORCH -> renderTorch()
-            Kind.NOTIFICATION -> renderNotice()
+            Kind.NOTIFICATION -> renderNotice(notice)
+            Kind.LIVE -> renderNotice(liveNotice)
             Kind.ALARM -> alarmTitle.text = context.getString(R.string.dynamic_island_alarm, alarmText)
+            Kind.CALL -> callTitle.text = context.getString(callLabelRes())
+            Kind.RECORDING -> {
+                recordingTitle.text = context.getString(R.string.dynamic_island_recording)
+                recordingTime.text = formatElapsed()
+            }
         }
 
         expandedPanel.visibility = if (expanded) VISIBLE else GONE
@@ -622,6 +726,9 @@ class DynamicIslandView @JvmOverloads constructor(
         Kind.CHARGING -> "${context.getString(R.string.dynamic_island_charging)} · ${charging?.percent}%"
         Kind.TORCH -> context.getString(R.string.dynamic_island_flashlight_on)
         Kind.NOTIFICATION -> notice?.title?.takeIf { it.isNotEmpty() } ?: notice?.app.orEmpty()
+        Kind.LIVE -> liveNotice?.title?.takeIf { it.isNotEmpty() } ?: liveNotice?.app.orEmpty()
+        Kind.CALL -> context.getString(callLabelRes())
+        Kind.RECORDING -> context.getString(R.string.dynamic_island_recording) + " · " + formatElapsed()
         Kind.ALARM -> context.getString(R.string.dynamic_island_alarm, alarmText)
     }
 
@@ -629,8 +736,10 @@ class DynamicIslandView @JvmOverloads constructor(
         mediaBlock.visibility = if (kind == Kind.MEDIA) VISIBLE else GONE
         chargingBlock.visibility = if (kind == Kind.CHARGING) VISIBLE else GONE
         torchBlock.visibility = if (kind == Kind.TORCH) VISIBLE else GONE
-        noticeBlock.visibility = if (kind == Kind.NOTIFICATION) VISIBLE else GONE
+        noticeBlock.visibility = if (kind == Kind.NOTIFICATION || kind == Kind.LIVE) VISIBLE else GONE
         alarmBlock.visibility = if (kind == Kind.ALARM) VISIBLE else GONE
+        callBlock.visibility = if (kind == Kind.CALL) VISIBLE else GONE
+        recordingBlock.visibility = if (kind == Kind.RECORDING) VISIBLE else GONE
     }
 
     private fun renderMedia() {
@@ -663,8 +772,17 @@ class DynamicIslandView @JvmOverloads constructor(
         torchAction.text = context.getString(R.string.dynamic_island_flashlight_turn_off)
     }
 
-    private fun renderNotice() {
-        val info = notice ?: return
+    private fun callLabelRes(): Int =
+        if (callState == TelephonyManager.CALL_STATE_RINGING) R.string.dynamic_island_call_incoming
+        else R.string.dynamic_island_call_active
+
+    private fun formatElapsed(): String {
+        val seconds = ((System.currentTimeMillis() - recordingStartedAt) / 1000).coerceAtLeast(0)
+        return String.format("%02d:%02d", seconds / 60, seconds % 60)
+    }
+
+    private fun renderNotice(nullableInfo: NoticeInfo?) {
+        val info = nullableInfo ?: return
         noticeApp.text = info.app
         noticeTitle.text = info.title
         noticeTitle.visibility = if (info.title.isEmpty()) GONE else VISIBLE
@@ -725,6 +843,9 @@ class DynamicIslandView @JvmOverloads constructor(
         Kind.TORCH -> GLOW_TORCH
         Kind.NOTIFICATION -> GLOW_NOTICE
         Kind.ALARM -> GLOW_ALARM
+        Kind.CALL -> GLOW_CALL
+        Kind.RECORDING -> GLOW_RECORDING
+        Kind.LIVE -> GLOW_LIVE
     }
 
     /** Returns low dp, high dp and pulse period in ms (0 means a steady glow). */
@@ -734,6 +855,9 @@ class DynamicIslandView @JvmOverloads constructor(
         Kind.TORCH -> Triple(18, 18, 0L)
         Kind.NOTIFICATION -> Triple(6, 20, 900L)
         Kind.ALARM -> Triple(8, 8, 0L)
+        Kind.CALL -> Triple(6, 20, 1000L)
+        Kind.RECORDING -> Triple(4, 16, 1200L)
+        Kind.LIVE -> Triple(6, 16, 1800L)
     }
 
     private fun roundedArt(bitmap: Bitmap) =
@@ -757,7 +881,7 @@ class DynamicIslandView @JvmOverloads constructor(
 
     private fun dp(value: Int): Int = (value * density).toInt()
 
-    private enum class Kind { MEDIA, CHARGING, TORCH, NOTIFICATION, ALARM }
+    private enum class Kind { MEDIA, CHARGING, TORCH, CALL, RECORDING, NOTIFICATION, LIVE, ALARM }
 
     private data class MediaInfo(
         val title: String,
@@ -774,6 +898,9 @@ class DynamicIslandView @JvmOverloads constructor(
 
     private companion object {
         const val FLASH_DURATION_MS = 3500L
+        const val ACTION_RECORDING_STATE = "com.android.launcher3.action.SCREEN_RECORDING_STATE"
+        const val EXTRA_RECORDING = "recording"
+        const val EXTRA_STARTED_AT = "started_at"
         const val NOTICE_DURATION_MS = 4500L
         const val TWELVE_HOURS_MS = 12L * 60 * 60 * 1000
         const val PROGRESS_TICK_MS = 1000L
@@ -785,5 +912,8 @@ class DynamicIslandView @JvmOverloads constructor(
         val GLOW_TORCH = Color.parseColor("#FDE047")
         val GLOW_NOTICE = Color.parseColor("#38BDF8")
         val GLOW_ALARM = Color.parseColor("#FB923C")
+        val GLOW_CALL = Color.parseColor("#22C55E")
+        val GLOW_RECORDING = Color.parseColor("#EF4444")
+        val GLOW_LIVE = Color.parseColor("#F472B6")
     }
 }

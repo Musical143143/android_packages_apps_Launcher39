@@ -610,6 +610,11 @@
     <string name="dynamic_island_flashlight_turn_off">Turn off</string>
     <string name="dynamic_island_flashlight_turn_on">Turn on</string>
     <string name="dynamic_island_charging_card">Charging</string>
+    <string name="dynamic_island_call_incoming">Incoming call</string>
+    <string name="dynamic_island_call_active">On call</string>
+    <string name="dynamic_island_recording">Recording</string>
+    <string name="dynamic_island_phone_access_title">Phone and notification access</string>
+    <string name="dynamic_island_phone_access_summary">Needed for calls, recording and live notifications</string>
     <string name="dynamic_island_settings_title">Dynamic Island</string>
     <string name="dynamic_island_settings_summary">Top pill over the camera, now playing, charging and alarms</string>
     <string name="dynamic_island_enable_title">Show Dynamic Island</string>

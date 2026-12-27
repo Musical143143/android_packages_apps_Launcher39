@@ -238,6 +238,7 @@ public class NotificationListener extends NotificationListenerService {
     /** Receives posted notifications for UI such as the Dynamic Island. Called off the UI thread. */
     public interface NotificationObserver {
         void onPosted(StatusBarNotification sbn);
+        void onRemoved(StatusBarNotification sbn);
     }
 
     private static volatile NotificationObserver sObserver;
@@ -251,6 +252,10 @@ public class NotificationListener extends NotificationListenerService {
     public void onNotificationRemoved(final StatusBarNotification sbn) {
         if (sbn != null) {
             mWorkerHandler.obtainMessage(MSG_NOTIFICATION_REMOVED, sbn).sendToTarget();
+            NotificationObserver observer = sObserver;
+            if (observer != null) {
+                observer.onRemoved(sbn);
+            }
         }
     }
 
