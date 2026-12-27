@@ -606,4 +606,13 @@
     <string name="dynamic_island_charging">Charging</string>
     <string name="dynamic_island_alarm">Alarm %1$s</string>
     <string name="dynamic_island_next_alarm">Next alarm</string>
+    <string name="dynamic_island_settings_title">Dynamic Island</string>
+    <string name="dynamic_island_settings_summary">Top pill over the camera, now playing, charging and alarms</string>
+    <string name="dynamic_island_enable_title">Show Dynamic Island</string>
+    <string name="dynamic_island_enable_summary_on">Shown on the home screen</string>
+    <string name="dynamic_island_enable_summary_off">Hidden</string>
+    <string name="dynamic_island_access_title">Media notification access</string>
+    <string name="dynamic_island_access_summary">Needed to show now playing media controls</string>
+    <string name="dynamic_island_offset_x_title">Horizontal position</string>
+    <string name="dynamic_island_offset_y_title">Vertical position</string>
 </resources>

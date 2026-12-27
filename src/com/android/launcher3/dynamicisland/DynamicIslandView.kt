@@ -49,6 +49,11 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory
+import com.android.launcher3.LauncherPrefChangeListener
+import com.android.launcher3.LauncherPrefs
+import com.android.launcher3.LauncherPrefsExt.DYNAMIC_ISLAND_ENABLED
+import com.android.launcher3.LauncherPrefsExt.DYNAMIC_ISLAND_OFFSET_X
+import com.android.launcher3.LauncherPrefsExt.DYNAMIC_ISLAND_OFFSET_Y
 import com.android.launcher3.R
 import com.android.launcher3.notification.NotificationListener
 import java.util.Date
@@ -270,32 +275,55 @@ class DynamicIslandView @JvmOverloads constructor(
         visibility = GONE
     }
 
+    private val prefListener = LauncherPrefChangeListener { applyPrefs() }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        applyCompactGeometry()
-
-        if (!registered) {
-            registered = true
-            ContextCompat.registerReceiver(
-                context,
-                receiver,
-                IntentFilter().apply {
-                    addAction(Intent.ACTION_BATTERY_CHANGED)
-                    addAction(Intent.ACTION_POWER_CONNECTED)
-                    addAction(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED)
-                },
-                ContextCompat.RECEIVER_NOT_EXPORTED,
-            )
-            startMediaTracking()
-        }
-        charging = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-            ?.let { readCharging(it) }
-        alarmText = readAlarm()
-        render(animated = false)
+        LauncherPrefs.get(context).addListener(
+            prefListener, DYNAMIC_ISLAND_ENABLED, DYNAMIC_ISLAND_OFFSET_X, DYNAMIC_ISLAND_OFFSET_Y)
+        applyPrefs()
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        LauncherPrefs.get(context).removeListener(
+            prefListener, DYNAMIC_ISLAND_ENABLED, DYNAMIC_ISLAND_OFFSET_X, DYNAMIC_ISLAND_OFFSET_Y)
+        stopAll()
+    }
+
+    /** Applies the enable toggle and position settings, starting or stopping the island. */
+    private fun applyPrefs() {
+        if (!DYNAMIC_ISLAND_ENABLED.get(context)) {
+            stopAll()
+            visibility = GONE
+            return
+        }
+        applyCompactGeometry()
+        if (!registered) {
+            startAll()
+        }
+        render(animated = false)
+    }
+
+    private fun startAll() {
+        registered = true
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_BATTERY_CHANGED)
+                addAction(Intent.ACTION_POWER_CONNECTED)
+                addAction(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        startMediaTracking()
+        charging = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            ?.let { readCharging(it) }
+        alarmText = readAlarm()
+    }
+
+    private fun stopAll() {
         if (registered) {
             registered = false
             context.unregisterReceiver(receiver)
@@ -303,6 +331,9 @@ class DynamicIslandView @JvmOverloads constructor(
         }
         handler.removeCallbacks(collapseRunnable)
         handler.removeCallbacks(progressRunnable)
+        media = null
+        charging = null
+        alarmText = null
     }
 
     /** Places the compact pill on the display cutout, or just below the status bar. */
@@ -322,6 +353,8 @@ class DynamicIslandView @JvmOverloads constructor(
             compactMinHeight = dp(28)
         }
         island.layoutParams = lp
+        island.translationX = dp(DYNAMIC_ISLAND_OFFSET_X.get(context) - 200).toFloat()
+        island.translationY = dp(DYNAMIC_ISLAND_OFFSET_Y.get(context)).toFloat()
         requestLayout()
     }
 

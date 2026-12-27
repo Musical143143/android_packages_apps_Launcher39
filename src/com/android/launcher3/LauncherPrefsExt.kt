@@ -98,6 +98,14 @@ object LauncherPrefsExt {
             false,
             EncryptionType.SECURE_SETTINGS,
         )
+    @JvmField val DYNAMIC_ISLAND_ENABLED =
+        backedUpItem("pref_dynamic_island_enabled", true, EncryptionType.SECURE_SETTINGS)
+    /** Horizontal offset slider value, 0..400. 200 is centred over the cutout. */
+    @JvmField val DYNAMIC_ISLAND_OFFSET_X =
+        backedUpItem("pref_dynamic_island_offset_x", 200, EncryptionType.SECURE_SETTINGS)
+    /** Extra vertical offset in dp, 0..120. */
+    @JvmField val DYNAMIC_ISLAND_OFFSET_Y =
+        backedUpItem("pref_dynamic_island_offset_y", 0, EncryptionType.SECURE_SETTINGS)
     @JvmField val WORKSPACE_PAGE_TRANSITION =
         backedUpItem("pref_workspace_page_transition", "default", EncryptionType.SECURE_SETTINGS)
     @JvmField val DISABLE_WALLPAPER_ZOOM =
@@ -454,6 +462,9 @@ object LauncherPrefsExt {
         WORKSPACE_WALLPAPER_SCROLLING,
         WORKSPACE_PAGE_TRANSITION_ENABLED,
         WORKSPACE_PAGE_TRANSITION,
+        DYNAMIC_ISLAND_ENABLED,
+        DYNAMIC_ISLAND_OFFSET_X,
+        DYNAMIC_ISLAND_OFFSET_Y,
         DISABLE_WALLPAPER_ZOOM,
         WORKSPACE_SHOW_TOP_SHADOW,
         WORKSPACE_SHOW_DOCK,

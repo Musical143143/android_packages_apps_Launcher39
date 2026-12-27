@@ -127,6 +127,49 @@
                 android:selectable="false"
                 android:persistent="false" />
         </PreferenceScreen>
+
+        <PreferenceScreen
+            android:key="settings_screen_dynamic_island"
+            android:title="@string/dynamic_island_settings_title"
+            android:summary="@string/dynamic_island_settings_summary"
+            launcher:isPreferenceVisible="false">
+
+            <com.android.axion.preference.AxSwitchPreference
+                android:key="pref_dynamic_island_enabled"
+                android:title="@string/dynamic_island_enable_title"
+                android:summaryOn="@string/dynamic_island_enable_summary_on"
+                android:summaryOff="@string/dynamic_island_enable_summary_off"
+                android:defaultValue="true"
+                android:persistent="true" />
+
+            <Preference
+                android:key="pref_dynamic_island_notification_access"
+                android:title="@string/dynamic_island_access_title"
+                android:summary="@string/dynamic_island_access_summary"
+                android:persistent="false">
+                <intent android:action="android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS" />
+            </Preference>
+
+            <com.android.axion.preference.AxSeekBarPreference
+                android:key="pref_dynamic_island_offset_x"
+                android:title="@string/dynamic_island_offset_x_title"
+                android:defaultValue="200"
+                android:max="400"
+                android:persistent="true"
+                launcher:min="0"
+                launcher:valueSuffix=" "
+                launcher:showSeekBarValue="false" />
+
+            <com.android.axion.preference.AxSeekBarPreference
+                android:key="pref_dynamic_island_offset_y"
+                android:title="@string/dynamic_island_offset_y_title"
+                android:defaultValue="0"
+                android:max="120"
+                android:persistent="true"
+                launcher:min="0"
+                launcher:valueSuffix="dp"
+                launcher:showSeekBarValue="true" />
+        </PreferenceScreen>
     </PreferenceScreen>
 
     <PreferenceScreen
