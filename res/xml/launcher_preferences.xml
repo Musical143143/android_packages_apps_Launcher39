@@ -159,10 +159,10 @@
                 launcher:showSeekBarValue="false" />
 
             <com.android.axion.preference.AxSeekBarPreference
-                android:key="pref_dynamic_island_offset_y"
+                android:key="pref_dynamic_island_offset_dy"
                 android:title="@string/dynamic_island_offset_y_title"
-                android:defaultValue="0"
-                android:max="120"
+                android:defaultValue="60"
+                android:max="180"
                 android:persistent="true"
                 launcher:min="0"
                 launcher:valueSuffix="dp"

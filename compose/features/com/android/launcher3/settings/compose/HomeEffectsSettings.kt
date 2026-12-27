@@ -97,9 +97,9 @@ internal fun DynamicIslandScreen() {
                 item = LauncherPrefsExt.DYNAMIC_ISLAND_OFFSET_Y,
                 titleRes = R.string.dynamic_island_offset_y_title,
                 min = 0,
-                max = 120,
-                defaultValue = 0,
-                valueLabel = { "$it dp" },
+                max = 180,
+                defaultValue = 60,
+                valueLabel = { "${it - 60} dp" },
             )
         }
     }

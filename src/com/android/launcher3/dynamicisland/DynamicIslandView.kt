@@ -435,7 +435,7 @@ class DynamicIslandView @JvmOverloads constructor(
         }
         island.layoutParams = lp
         island.translationX = dp(DYNAMIC_ISLAND_OFFSET_X.get(context) - 200).toFloat()
-        island.translationY = dp(DYNAMIC_ISLAND_OFFSET_Y.get(context)).toFloat()
+        island.translationY = dp(DYNAMIC_ISLAND_OFFSET_Y.get(context) - 60).toFloat()
         requestLayout()
     }
 

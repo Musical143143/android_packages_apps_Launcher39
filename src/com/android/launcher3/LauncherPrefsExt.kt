@@ -103,9 +103,9 @@ object LauncherPrefsExt {
     /** Horizontal offset slider value, 0..400. 200 is centred over the cutout. */
     @JvmField val DYNAMIC_ISLAND_OFFSET_X =
         backedUpItem("pref_dynamic_island_offset_x", 200, EncryptionType.SECURE_SETTINGS)
-    /** Extra vertical offset in dp, 0..120. */
+    /** Vertical offset slider value, 0..180. 60 is no offset; below 60 moves the pill up. */
     @JvmField val DYNAMIC_ISLAND_OFFSET_Y =
-        backedUpItem("pref_dynamic_island_offset_y", 0, EncryptionType.SECURE_SETTINGS)
+        backedUpItem("pref_dynamic_island_offset_dy", 60, EncryptionType.SECURE_SETTINGS)
     @JvmField val WORKSPACE_PAGE_TRANSITION =
         backedUpItem("pref_workspace_page_transition", "default", EncryptionType.SECURE_SETTINGS)
     @JvmField val DISABLE_WALLPAPER_ZOOM =
