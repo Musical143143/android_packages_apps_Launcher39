@@ -71,6 +71,11 @@ public enum WorkspacePageTransition {
     public void apply(View page, float progress) {
         final float p = Math.max(-1f, Math.min(1f, progress));
         final float ap = Math.abs(p);
+        // Smoothstep eases rotation and scale: they start and finish with zero velocity, so
+        // the effect settles gently instead of snapping. Translation stays linear so pages
+        // track the finger exactly.
+        final float e = ap * ap * (3f - 2f * ap);
+        final float ep = p < 0f ? -e : e;
         final int w = page.getWidth();
         final int h = page.getHeight();
         if (w == 0) {
@@ -96,41 +101,40 @@ public enum WorkspacePageTransition {
 
         switch (this) {
             case ROLL:
-                // Page slides as a rolling drum: horizontal travel plus a small roll tilt
-                // around the bottom edge, which reads as a cylinder rotating underneath.
+                // Rolling drum: linear horizontal travel plus an eased roll tilt about the
+                // bottom edge.
                 page.setPivotY(h);
                 page.setTranslationX(-p * w * 0.92f);
-                page.setRotation(p * -6f);
-                page.setScaleY(1f - 0.04f * ap);
+                page.setRotation(ep * -6f);
+                page.setScaleY(1f - 0.04f * e);
                 break;
 
             case CUBE:
-                // Pages rotate around the edge that touches their neighbour, so the
-                // workspace looks like the faces of a cube turning.
+                // Faces of a cube turning around the edge shared with the neighbour.
                 page.setPivotX(p > 0 ? w : 0f);
-                page.setRotationY(p * 90f);
+                page.setRotationY(ep * 90f);
                 break;
 
             case FLIP:
-                // Page turns about its vertical centre axis, like flipping a card over.
-                page.setRotationY(p * -80f);
-                page.setScaleX(1f - 0.10f * ap);
+                // Card flip about the vertical centre axis.
+                page.setRotationY(ep * -80f);
+                page.setScaleX(1f - 0.10f * e);
                 break;
 
             case CARD:
                 // Current page stays in front; neighbours shrink and tuck behind it.
-                page.setScaleX(1f - 0.12f * ap);
-                page.setScaleY(1f - 0.12f * ap);
+                page.setScaleX(1f - 0.12f * e);
+                page.setScaleY(1f - 0.12f * e);
                 page.setTranslationX(-p * w * 0.10f);
                 break;
 
             case TILT:
                 // Subtle 3D lean toward the direction of travel, anchored on the far edge.
                 page.setPivotX(p > 0 ? w : 0f);
-                page.setRotationY(p * 22f);
+                page.setRotationY(ep * 22f);
                 page.setTranslationX(-p * w * 0.06f);
-                page.setScaleX(1f - 0.05f * ap);
-                page.setScaleY(1f - 0.05f * ap);
+                page.setScaleX(1f - 0.05f * e);
+                page.setScaleY(1f - 0.05f * e);
                 break;
 
             default:

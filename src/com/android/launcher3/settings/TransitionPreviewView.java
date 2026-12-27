@@ -38,7 +38,7 @@ import com.android.launcher3.WorkspacePageTransition;
  */
 public class TransitionPreviewView extends FrameLayout {
 
-    private static final long LOOP_DURATION_MS = 1600L;
+    private static final long LOOP_DURATION_MS = 2200L;
 
     private final PreviewPageView mPageA;
     private final PreviewPageView mPageB;
@@ -65,7 +65,7 @@ public class TransitionPreviewView extends FrameLayout {
         mAnimator.setDuration(LOOP_DURATION_MS);
         mAnimator.setRepeatCount(ValueAnimator.INFINITE);
         mAnimator.setRepeatMode(ValueAnimator.REVERSE);
-        mAnimator.setInterpolator(new PathInterpolator(0.4f, 0f, 0.2f, 1f));
+        mAnimator.setInterpolator(new PathInterpolator(0.45f, 0f, 0.55f, 1f));
         mAnimator.addUpdateListener(a -> applyFrame((float) a.getAnimatedValue()));
     }
 
