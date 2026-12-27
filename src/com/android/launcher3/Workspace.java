@@ -261,6 +261,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     public boolean mHasOnLayoutBeenCalled = false;
 
     private boolean mWorkspaceFadeInAdjacentScreens;
+    private WorkspacePageTransition mPageTransition = WorkspacePageTransition.DEFAULT;
 
     final WallpaperOffsetInterpolator mWallpaperOffset;
     private boolean mUnlockWallpaperFromDefaultPageOnLayout;
@@ -1520,13 +1521,43 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     private void updatePageScrollValues() {
         int screenCenter = getScrollX() + getMeasuredWidth() / 2;
+        // Only drive page transforms while the user is simply scrolling the workspace. During
+        // state switches (overview, all apps, drag) the state animations own the page transforms.
+        final boolean applyTransition = mPageTransition != WorkspacePageTransition.DEFAULT
+                && !workspaceInModalState()
+                && !mIsSwitchingState
+                && !mDragController.isDragging();
         for (int i = 0; i < getChildCount(); i++) {
             CellLayout child = (CellLayout) getChildAt(i);
             if (child != null) {
                 float scrollProgress = getScrollProgress(screenCenter, child, i);
                 child.setScrollProgress(scrollProgress);
+                if (applyTransition) {
+                    mPageTransition.apply(child, scrollProgress);
+                }
             }
         }
+    }
+
+    /**
+     * Sets the transition used while scrolling between workspace pages. Passing
+     * {@link WorkspacePageTransition#DEFAULT} resets every page to its identity transform.
+     */
+    public void setPageTransition(WorkspacePageTransition transition) {
+        if (transition == null) {
+            transition = WorkspacePageTransition.DEFAULT;
+        }
+        if (transition == mPageTransition) {
+            return;
+        }
+        mPageTransition = transition;
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (child != null) {
+                WorkspacePageTransition.reset(child);
+            }
+        }
+        updatePageScrollValues();
     }
 
     protected void onAttachedToWindow() {

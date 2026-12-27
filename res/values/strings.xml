@@ -588,4 +588,18 @@
     <string name="folder_preview_padding">Outer padding</string>
     <string name="folder_preview_min_gap">Minimum icon spacing</string>
     <string name="folder_settings_dp">%1$d dp</string>
+
+    <!-- Home page transitions -->
+    <string name="ax_page_transition_title">Page transitions</string>
+    <string name="ax_page_transition_summary">Animated effects when swiping between home pages</string>
+    <string name="ax_page_transition_enable_title">Enable page transitions</string>
+    <string name="ax_page_transition_enable_summary_on">Pages animate with the chosen transition</string>
+    <string name="ax_page_transition_enable_summary_off">Pages swipe normally</string>
+    <string name="ax_page_transition_hint">Each preview loops live. Tap one to apply it.</string>
+    <string name="ax_page_transition_default">Default</string>
+    <string name="ax_page_transition_roll">Roll</string>
+    <string name="ax_page_transition_cube">Cube</string>
+    <string name="ax_page_transition_flip">Flip</string>
+    <string name="ax_page_transition_card">Card</string>
+    <string name="ax_page_transition_tilt">Tilt</string>
 </resources>
