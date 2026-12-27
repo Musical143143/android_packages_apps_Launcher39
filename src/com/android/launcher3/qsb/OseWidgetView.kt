@@ -29,6 +29,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.core.net.toUri
 import com.android.launcher3.Hotseat
 import com.android.launcher3.LauncherPrefChangeListener
+import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherPrefsExt
 import com.android.launcher3.LauncherSettings.Favorites
@@ -147,11 +148,14 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     }
 
     private fun getDefaultView(): View =
-        View.inflate(context, R.layout.qsb_default_view, null).apply {
-            val clickListener = View.OnClickListener { openSearch(it) }
-            setOnClickListener(clickListener)
-            findViewById<View>(R.id.btn_qsb_search).setOnClickListener(clickListener)
+        AxGlassSearchPill(context).apply {
+            setOnClickListener { openUniversalSearch() }
         }
+
+    /** Opens All Apps with the search field focused, which shows universal search results. */
+    private fun openUniversalSearch() {
+        ActivityContext.lookupContextNoThrow<Launcher>(context)?.toggleAllApps(true)
+    }
 
     private fun openSearch(view: View) {
         val oseManager = context.appComponent.getOseManager()
