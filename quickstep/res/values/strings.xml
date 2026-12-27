@@ -413,4 +413,7 @@
     <!-- Accessibility announcement for closing the nudge window. [CHAR_LIMIT=16] -->
     <string name="nudge_a11y_close">Close</string>
     <string name="nudge_a11y_image">Nudge image</string>
+    <string name="recents_close_all">Close</string>
+    <!-- Memory footer under the close button: available GB | total RAM + swap GB. -->
+    <string name="recents_memory_info">%1$s GB available | %2$s+%3$s GB</string>
 </resources>

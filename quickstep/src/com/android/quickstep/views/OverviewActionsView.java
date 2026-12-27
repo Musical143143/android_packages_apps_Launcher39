@@ -32,6 +32,7 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.annotation.IntDef;
 import androidx.annotation.Nullable;
@@ -49,8 +50,12 @@ import com.android.wm.shell.shared.TypefaceUtils;
 import com.android.wm.shell.shared.TypefaceUtils.FontFamily;
 
 import java.lang.annotation.Retention;
+import java.io.BufferedReader;
+import java.io.FileReader;
+import java.io.IOException;
 import java.lang.annotation.RetentionPolicy;
 import java.util.Arrays;
+import java.util.Locale;
 
 /**
  * View for showing action buttons in Overview
@@ -156,6 +161,7 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
      * mActionButtons, since it is the sole button that appears for a grouped task.
      */
     private Button mSaveAppPairButton;
+    private TextView mMemoryInfoView;
 
     @ActionsHiddenFlags
     private int mHiddenFlags;
@@ -221,7 +227,51 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         mFreeformButton = findViewById(R.id.action_freeform);
         mFreeformButton.setOnClickListener(this);
         findViewById(R.id.action_clear_all).setOnClickListener(this);
+        mMemoryInfoView = findViewById(R.id.action_memory_info);
+        refreshMemoryInfo();
         mSaveAppPairButton.setOnClickListener(this);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        // Memory changes while the launcher is away, so refresh each time the overview appears.
+        refreshMemoryInfo();
+    }
+
+    /** Updates the "available | total+swap" footer shown under the close button. */
+    public void refreshMemoryInfo() {
+        if (mMemoryInfoView == null) {
+            return;
+        }
+        Context context = getContext();
+        ActivityManager am = context.getSystemService(ActivityManager.class);
+        ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+        if (am != null) {
+            am.getMemoryInfo(info);
+        }
+        final double gb = 1024d * 1024d * 1024d;
+        String available = String.format(Locale.getDefault(), "%.2f", info.availMem / gb);
+        String total = String.format(Locale.getDefault(), "%.1f", info.totalMem / gb);
+        String swap = String.format(Locale.getDefault(), "%.2f", readSwapTotalBytes() / gb);
+        mMemoryInfoView.setText(
+                context.getString(R.string.recents_memory_info, available, total, swap));
+    }
+
+    /** Reads SwapTotal from /proc/meminfo, returning 0 if it cannot be read. */
+    private static long readSwapTotalBytes() {
+        try (BufferedReader reader = new BufferedReader(new FileReader("/proc/meminfo"))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.startsWith("SwapTotal:")) {
+                    String[] parts = line.trim().split("\\s+");
+                    return Long.parseLong(parts[1]) * 1024L;
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            Log.w("OverviewActionsView", "Unable to read swap size", e);
+        }
+        return 0L;
     }
 
     /**
