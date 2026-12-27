@@ -78,6 +78,10 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     @VisibleForTesting
     fun attachedToWindow() {
         closeActions.executeAllAndClear()
+        // With no search provider the provider callback never fires, so bind the glass pill now.
+        if (oseWidgetManager.providerInfo.value == null) {
+            bindWidgetView(null)
+        }
         closeActions.add(
             oseWidgetManager.providerInfo.forEach(MAIN_EXECUTOR, this::bindWidgetView)::close
         )

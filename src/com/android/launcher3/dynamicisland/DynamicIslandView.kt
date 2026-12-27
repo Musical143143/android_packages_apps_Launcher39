@@ -18,6 +18,7 @@ package com.android.launcher3.dynamicisland
 import android.Manifest
 import android.animation.ValueAnimator
 import android.app.AlarmManager
+import android.app.PendingIntent
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
@@ -195,6 +196,16 @@ class DynamicIslandView @JvmOverloads constructor(
     private val recordingBlock = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val recordingTitle = text(15f, Color.WHITE, maxLines = 1)
     private val recordingTime = text(12f, Color.argb(180, 255, 255, 255), maxLines = 1)
+    private val recordingStopButton = TextView(context).apply {
+        setTextColor(Color.WHITE)
+        textSize = 13f
+        setPadding(dp(14), dp(7), dp(14), dp(7))
+        background = GradientDrawable().apply {
+            cornerRadius = dp(16).toFloat()
+            setColor(GLOW_RECORDING)
+        }
+        setOnClickListener { stopRecording() }
+    }
 
     private var media: MediaInfo? = null
     private var charging: ChargingInfo? = null
@@ -211,6 +222,8 @@ class DynamicIslandView @JvmOverloads constructor(
     }
     private var recording = false
     private var recordingStartedAt = 0L
+    private var recordingKey: String? = null
+    private var recordingStop: PendingIntent? = null
     private var expanded = false
     private var controller: MediaController? = null
     private var registered = false
@@ -291,7 +304,13 @@ class DynamicIslandView @JvmOverloads constructor(
             if (sbn.packageName == context.packageName) {
                 return
             }
-            handler.post { if (sbn.isOngoing) showLive(sbn) else showNotice(sbn) }
+            handler.post {
+                when {
+                    sbn.isOngoing && isRecordingNotice(sbn) -> showRecording(sbn)
+                    sbn.isOngoing -> showLive(sbn)
+                    else -> showNotice(sbn)
+                }
+            }
         }
 
         override fun onRemoved(sbn: StatusBarNotification) {
@@ -299,6 +318,13 @@ class DynamicIslandView @JvmOverloads constructor(
                 if (sbn.key == liveKey) {
                     liveKey = null
                     liveNotice = null
+                    render(animated = true)
+                }
+                if (sbn.key == recordingKey) {
+                    recordingKey = null
+                    recordingStop = null
+                    recording = false
+                    handler.removeCallbacks(recordingTickRunnable)
                     render(animated = true)
                 }
             }
@@ -384,6 +410,7 @@ class DynamicIslandView @JvmOverloads constructor(
         callBlock.addView(callTitle)
         recordingBlock.addView(recordingTitle)
         recordingBlock.addView(recordingTime)
+        recordingBlock.addView(recordingStopButton)
 
         island.addView(compactRow)
         island.addView(expandedPanel)
@@ -395,6 +422,11 @@ class DynamicIslandView @JvmOverloads constructor(
             if (media?.playing == true) c.transportControls?.pause() else c.transportControls?.play()
         }
         visibility = GONE
+        isClickable = true
+        setOnClickListener {
+            expanded = !expanded
+            render(animated = true)
+        }
     }
 
     override fun onAttachedToWindow() {
@@ -588,6 +620,8 @@ class DynamicIslandView @JvmOverloads constructor(
             cm.setTorchMode(id, !torchOn)
         } catch (e: CameraAccessException) {
             // Camera busy or unavailable. The torch callback keeps the state accurate.
+        } catch (e: SecurityException) {
+            // The launcher isn't allowed to switch the torch on this build.
         }
     }
 
@@ -602,6 +636,38 @@ class DynamicIslandView @JvmOverloads constructor(
         handler.removeCallbacks(noticeExpireRunnable)
         handler.postDelayed(noticeExpireRunnable, NOTICE_DURATION_MS)
         render(animated = true)
+    }
+
+    /** The system screen recorder posts an ongoing notification that says recording, with Stop. */
+    private fun isRecordingNotice(sbn: StatusBarNotification): Boolean {
+        val extras = sbn.notification.extras
+        val text = (extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty() + " " +
+            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()).lowercase()
+        val hasStop = sbn.notification.actions?.any {
+            it.title?.toString()?.equals("Stop", ignoreCase = true) == true
+        } == true
+        return text.contains("record") && hasStop
+    }
+
+    private fun showRecording(sbn: StatusBarNotification) {
+        recordingKey = sbn.key
+        recordingStop = sbn.notification.actions
+            ?.firstOrNull { it.title?.toString()?.equals("Stop", ignoreCase = true) == true }
+            ?.actionIntent
+        recording = true
+        recordingStartedAt = sbn.postTime
+        handler.removeCallbacks(recordingTickRunnable)
+        handler.post(recordingTickRunnable)
+        render(animated = true)
+    }
+
+    /** Runs the recorder's own Stop action from the notification. */
+    private fun stopRecording() {
+        try {
+            recordingStop?.send()
+        } catch (e: PendingIntent.CanceledException) {
+            // The recorder already stopped.
+        }
     }
 
     private fun showLive(sbn: StatusBarNotification) {
@@ -710,6 +776,7 @@ class DynamicIslandView @JvmOverloads constructor(
             Kind.RECORDING -> {
                 recordingTitle.text = context.getString(R.string.dynamic_island_recording)
                 recordingTime.text = formatElapsed()
+                recordingStopButton.text = context.getString(R.string.dynamic_island_recording_stop)
             }
         }
 

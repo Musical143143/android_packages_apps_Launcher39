@@ -618,6 +618,7 @@
     <string name="dynamic_island_call_incoming">Incoming call</string>
     <string name="dynamic_island_call_active">On call</string>
     <string name="dynamic_island_recording">Recording</string>
+    <string name="dynamic_island_recording_stop">Stop</string>
     <string name="dynamic_island_phone_access_title">Phone and notification access</string>
     <string name="dynamic_island_phone_access_summary">Needed for calls, recording and live notifications</string>
     <string name="dock_search_glass_pill">Glass search pill</string>
