@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 The Android Open Source Project. Licensed under the Apache License, Version 2.0. -->
+<resources>
+    <!-- Frosted glass close button, dark mode. -->
+    <color name="overview_close_glass_fill">#66202025</color>
+    <color name="overview_close_glass_stroke">#40FFFFFF</color>
+    <color name="overview_close_glass_highlight">#2EFFFFFF</color>
+    <color name="overview_close_glass_clear">#00FFFFFF</color>
+    <color name="overview_close_glass_text">#F2F0F4</color>
+</resources>

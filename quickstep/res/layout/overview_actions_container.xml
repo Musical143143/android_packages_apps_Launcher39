@@ -106,7 +106,7 @@
             android:minHeight="0dp"
             android:paddingHorizontal="24dp"
             android:textAllCaps="false"
-            android:textColor="@color/materialColorOnSurface"
+            android:textColor="@color/overview_close_glass_text"
             android:textSize="15sp"
             android:textFontWeight="600"
             android:text="@string/recents_close_all" />
