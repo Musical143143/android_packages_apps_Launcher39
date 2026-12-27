@@ -92,6 +92,14 @@ object LauncherPrefsExt {
             true,
             EncryptionType.SECURE_SETTINGS,
         )
+    @JvmField val WORKSPACE_PAGE_TRANSITION_ENABLED =
+        backedUpItem(
+            "pref_workspace_page_transition_enabled",
+            false,
+            EncryptionType.SECURE_SETTINGS,
+        )
+    @JvmField val WORKSPACE_PAGE_TRANSITION =
+        backedUpItem("pref_workspace_page_transition", "default", EncryptionType.SECURE_SETTINGS)
     @JvmField val DISABLE_WALLPAPER_ZOOM =
         backedUpItem(
             "pref_disable_wallpaper_zoom",
@@ -444,6 +452,8 @@ object LauncherPrefsExt {
         WORKSPACE_ICON_SCALE,
         WORKSPACE_LABEL_SCALE,
         WORKSPACE_WALLPAPER_SCROLLING,
+        WORKSPACE_PAGE_TRANSITION_ENABLED,
+        WORKSPACE_PAGE_TRANSITION,
         DISABLE_WALLPAPER_ZOOM,
         WORKSPACE_SHOW_TOP_SHADOW,
         WORKSPACE_SHOW_DOCK,
